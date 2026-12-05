@@ -1,56 +1,75 @@
-# Welcome to your Expo app 👋
+# أثَر | Athar 🌙
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**Athar** is an Islamic companion app built with React Native and Expo, designed to help Muslims stay connected with their daily worship.
 
-## Get started
+## Features
 
-1. Install dependencies
+- 🕌 Prayer times based on your location.
+- 🔔 Prayer notifications with custom Adhan sound.
+- 🧭 Qibla direction.
+- 📖 Quran reading.
+- 🤲 Daily Adhkar.
+- 📅 Islamic calendar.
+- ⚙️ Customizable prayer notification settings.
 
-   ```bash
-   npm install
-   ```
+## Tech Stack
 
-2. Start the app
+- React Native
+- Expo
+- TypeScript
+- Expo Router
+- Expo Notifications
+- Expo Audio
 
-   ```bash
-   npx expo start
-   ```
+## Getting Started
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+Clone the repository:
 
 ```bash
-npm run reset-project
+git clone https://github.com/ahmedpopa1/Athar.git
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Install dependencies:
 
-### Other setup steps
+```bash
+npm install
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Start the development server:
 
-## Learn more
+```bash
+npx expo start
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+## Android Build
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+eas build --platform android --profile preview
+```
 
-## Join the community
+## Project Structure
 
-Join our community of developers creating universal apps.
+```text
+Athar/
+├── assets/
+├── src/
+│   ├── app/
+│   ├── assets/
+│   ├── components/
+│   ├── constants/
+│   ├── hooks/
+│   └── services/
+├── app.json
+├── eas.json
+└── package.json
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Developer
+
+**Ahmed Mahmoud**
+
+GitHub: [@ahmedpopa1](https://github.com/ahmedpopa1)
+
+---
+
+Made with ❤️ using Expo and React Native.
