@@ -1,0 +1,745 @@
+﻿
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  StatusBar,
+  ActivityIndicator,
+} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+type Dhikr = {
+  id: string;
+  text: string;
+  count: number;
+  source: string;
+};
+
+type Category = {
+  id: string;
+  title: string;
+  subtitle: string;
+  adhkar: Dhikr[];
+};
+
+const STORAGE_KEY = '@athar_adhkar_progress';
+
+const ayatKursi =
+  'Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù Ù„ÙŽØ§ Ø¥ÙÙ„ÙŽÙ°Ù‡ÙŽ Ø¥ÙÙ„ÙŽÙ‘Ø§ Ù‡ÙÙˆÙŽ Ø§Ù„Ù’Ø­ÙŽÙŠÙÙ‘ Ø§Ù„Ù’Ù‚ÙŽÙŠÙÙ‘ÙˆÙ…Ù Ûš Ù„ÙŽØ§ ØªÙŽØ£Ù’Ø®ÙØ°ÙÙ‡Ù Ø³ÙÙ†ÙŽØ©ÙŒ ÙˆÙŽÙ„ÙŽØ§ Ù†ÙŽÙˆÙ’Ù…ÙŒ Ûš Ù„ÙŽÙ‡Ù Ù…ÙŽØ§ ÙÙÙŠ Ø§Ù„Ø³ÙŽÙ‘Ù…ÙŽØ§ÙˆÙŽØ§ØªÙ ÙˆÙŽÙ…ÙŽØ§ ÙÙÙŠ Ø§Ù„Ù’Ø£ÙŽØ±Ù’Ø¶Ù Û— Ù…ÙŽÙ†Ù’ Ø°ÙŽØ§ Ø§Ù„ÙŽÙ‘Ø°ÙÙŠ ÙŠÙŽØ´Ù’ÙÙŽØ¹Ù Ø¹ÙÙ†Ù’Ø¯ÙŽÙ‡Ù Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø¨ÙØ¥ÙØ°Ù’Ù†ÙÙ‡Ù Ûš ÙŠÙŽØ¹Ù’Ù„ÙŽÙ…Ù Ù…ÙŽØ§ Ø¨ÙŽÙŠÙ’Ù†ÙŽ Ø£ÙŽÙŠÙ’Ø¯ÙÙŠÙ‡ÙÙ…Ù’ ÙˆÙŽÙ…ÙŽØ§ Ø®ÙŽÙ„Ù’ÙÙŽÙ‡ÙÙ…Ù’ Û– ÙˆÙŽÙ„ÙŽØ§ ÙŠÙØ­ÙÙŠØ·ÙÙˆÙ†ÙŽ Ø¨ÙØ´ÙŽÙŠÙ’Ø¡Ù Ù…ÙÙ†Ù’ Ø¹ÙÙ„Ù’Ù…ÙÙ‡Ù Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø¨ÙÙ…ÙŽØ§ Ø´ÙŽØ§Ø¡ÙŽ Ûš ÙˆÙŽØ³ÙØ¹ÙŽ ÙƒÙØ±Ù’Ø³ÙÙŠÙÙ‘Ù‡Ù Ø§Ù„Ø³ÙŽÙ‘Ù…ÙŽØ§ÙˆÙŽØ§ØªÙ ÙˆÙŽØ§Ù„Ù’Ø£ÙŽØ±Ù’Ø¶ÙŽ Û– ÙˆÙŽÙ„ÙŽØ§ ÙŠÙŽØ¦ÙÙˆØ¯ÙÙ‡Ù Ø­ÙÙÙ’Ø¸ÙÙ‡ÙÙ…ÙŽØ§ Ûš ÙˆÙŽÙ‡ÙÙˆÙŽ Ø§Ù„Ù’Ø¹ÙŽÙ„ÙÙŠÙÙ‘ Ø§Ù„Ù’Ø¹ÙŽØ¸ÙÙŠÙ…Ù';
+
+const threeQuls =
+  'Ù‚ÙÙ„Ù’ Ù‡ÙÙˆÙŽ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù Ø£ÙŽØ­ÙŽØ¯ÙŒ Û Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù Ø§Ù„ØµÙŽÙ‘Ù…ÙŽØ¯Ù Û Ù„ÙŽÙ…Ù’ ÙŠÙŽÙ„ÙØ¯Ù’ ÙˆÙŽÙ„ÙŽÙ…Ù’ ÙŠÙÙˆÙ„ÙŽØ¯Ù’ Û ÙˆÙŽÙ„ÙŽÙ…Ù’ ÙŠÙŽÙƒÙÙ†Ù’ Ù„ÙŽÙ‡Ù ÙƒÙÙÙÙˆÙ‹Ø§ Ø£ÙŽØ­ÙŽØ¯ÙŒ\n\n' +
+  'Ù‚ÙÙ„Ù’ Ø£ÙŽØ¹ÙÙˆØ°Ù Ø¨ÙØ±ÙŽØ¨ÙÙ‘ Ø§Ù„Ù’ÙÙŽÙ„ÙŽÙ‚Ù Û Ù…ÙÙ†Ù’ Ø´ÙŽØ±ÙÙ‘ Ù…ÙŽØ§ Ø®ÙŽÙ„ÙŽÙ‚ÙŽ Û ÙˆÙŽÙ…ÙÙ†Ù’ Ø´ÙŽØ±ÙÙ‘ ØºÙŽØ§Ø³ÙÙ‚Ù Ø¥ÙØ°ÙŽØ§ ÙˆÙŽÙ‚ÙŽØ¨ÙŽ Û ÙˆÙŽÙ…ÙÙ†Ù’ Ø´ÙŽØ±ÙÙ‘ Ø§Ù„Ù†ÙŽÙ‘ÙÙŽÙ‘Ø§Ø«ÙŽØ§ØªÙ ÙÙÙŠ Ø§Ù„Ù’Ø¹ÙÙ‚ÙŽØ¯Ù Û ÙˆÙŽÙ…ÙÙ†Ù’ Ø´ÙŽØ±ÙÙ‘ Ø­ÙŽØ§Ø³ÙØ¯Ù Ø¥ÙØ°ÙŽØ§ Ø­ÙŽØ³ÙŽØ¯ÙŽ\n\n' +
+  'Ù‚ÙÙ„Ù’ Ø£ÙŽØ¹ÙÙˆØ°Ù Ø¨ÙØ±ÙŽØ¨ÙÙ‘ Ø§Ù„Ù†ÙŽÙ‘Ø§Ø³Ù Û Ù…ÙŽÙ„ÙÙƒÙ Ø§Ù„Ù†ÙŽÙ‘Ø§Ø³Ù Û Ø¥ÙÙ„ÙŽÙ°Ù‡Ù Ø§Ù„Ù†ÙŽÙ‘Ø§Ø³Ù Û Ù…ÙÙ†Ù’ Ø´ÙŽØ±ÙÙ‘ Ø§Ù„Ù’ÙˆÙŽØ³Ù’ÙˆÙŽØ§Ø³Ù Ø§Ù„Ù’Ø®ÙŽÙ†ÙŽÙ‘Ø§Ø³Ù Û Ø§Ù„ÙŽÙ‘Ø°ÙÙŠ ÙŠÙÙˆÙŽØ³Ù’ÙˆÙØ³Ù ÙÙÙŠ ØµÙØ¯ÙÙˆØ±Ù Ø§Ù„Ù†ÙŽÙ‘Ø§Ø³Ù Û Ù…ÙÙ†ÙŽ Ø§Ù„Ù’Ø¬ÙÙ†ÙŽÙ‘Ø©Ù ÙˆÙŽØ§Ù„Ù†ÙŽÙ‘Ø§Ø³Ù';
+
+// ØªØ­Ù…ÙŠÙ„ Ø¢ÙŠØ§Øª Ø§Ù„Ù‚Ø±Ø¢Ù† Ù…Ù† Ø§Ù„Ù†Ø³Ø®Ø© Ø§Ù„Ù…Ø­Ù„ÙŠØ© Ø§Ù„Ù…ÙˆØ¬ÙˆØ¯Ø© Ø¯Ø§Ø®Ù„ Ø§Ù„Ù…Ø´Ø±ÙˆØ¹.
+const quranData = require('../../../assets/data/quran.json') as {
+  surahs: {
+    number: number;
+    ayahs: {
+      numberInSurah: number;
+      text: string;
+    }[];
+  }[];
+};
+
+const lastTwoAyat =
+  quranData.surahs
+    .find(surah => surah.number === 2)
+    ?.ayahs
+    .filter(ayah => ayah.numberInSurah === 285 || ayah.numberInSurah === 286)
+    .map(ayah => ayah.text)
+    .join('\n\n') ?? '';
+
+const sayyidIstighfar =
+  'Ø§Ù„Ù„ÙŽÙ‘Ù‡ÙÙ…ÙŽÙ‘ Ø£ÙŽÙ†Ù’ØªÙŽ Ø±ÙŽØ¨ÙÙ‘ÙŠ Ù„ÙŽØ§ Ø¥ÙÙ„ÙŽÙ°Ù‡ÙŽ Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø£ÙŽÙ†Ù’ØªÙŽØŒ Ø®ÙŽÙ„ÙŽÙ‚Ù’ØªÙŽÙ†ÙÙŠ ÙˆÙŽØ£ÙŽÙ†ÙŽØ§ Ø¹ÙŽØ¨Ù’Ø¯ÙÙƒÙŽØŒ ÙˆÙŽØ£ÙŽÙ†ÙŽØ§ Ø¹ÙŽÙ„ÙŽÙ‰ Ø¹ÙŽÙ‡Ù’Ø¯ÙÙƒÙŽ ÙˆÙŽÙˆÙŽØ¹Ù’Ø¯ÙÙƒÙŽ Ù…ÙŽØ§ Ø§Ø³Ù’ØªÙŽØ·ÙŽØ¹Ù’ØªÙØŒ Ø£ÙŽØ¹ÙÙˆØ°Ù Ø¨ÙÙƒÙŽ Ù…ÙÙ†Ù’ Ø´ÙŽØ±ÙÙ‘ Ù…ÙŽØ§ ØµÙŽÙ†ÙŽØ¹Ù’ØªÙØŒ Ø£ÙŽØ¨ÙÙˆØ¡Ù Ù„ÙŽÙƒÙŽ Ø¨ÙÙ†ÙØ¹Ù’Ù…ÙŽØªÙÙƒÙŽ Ø¹ÙŽÙ„ÙŽÙŠÙŽÙ‘ØŒ ÙˆÙŽØ£ÙŽØ¨ÙÙˆØ¡Ù Ø¨ÙØ°ÙŽÙ†Ù’Ø¨ÙÙŠØŒ ÙÙŽØ§ØºÙ’ÙÙØ±Ù’ Ù„ÙÙŠØŒ ÙÙŽØ¥ÙÙ†ÙŽÙ‘Ù‡Ù Ù„ÙŽØ§ ÙŠÙŽØºÙ’ÙÙØ±Ù Ø§Ù„Ø°ÙÙ‘Ù†ÙÙˆØ¨ÙŽ Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø£ÙŽÙ†Ù’ØªÙŽ';
+
+const morningAdhkar: Dhikr[] = [
+  {
+    id: 'morning-kursi',
+    text: ayatKursi,
+    count: 1,
+    source: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€“ Ø³ÙˆØ±Ø© Ø§Ù„Ø¨Ù‚Ø±Ø©: 255. ÙˆØ±Ø¯ ÙØ¶Ù„ Ù‚Ø±Ø§Ø¡ØªÙ‡Ø§ ØµØ¨Ø§Ø­Ù‹Ø§ ÙÙŠ Ø£Ø­Ø§Ø¯ÙŠØ« Ø§Ù„Ø£Ø°ÙƒØ§Ø±.',
+  },
+  {
+    id: 'morning-quls',
+    text: threeQuls,
+    count: 3,
+    source: 'Ø£Ø¨Ùˆ Ø¯Ø§ÙˆØ¯ 5082ØŒ ÙˆØ§Ù„ØªØ±Ù…Ø°ÙŠ. Ø­Ø³Ù‘Ù†Ù‡ Ø§Ù„Ø£Ù„Ø¨Ø§Ù†ÙŠ.',
+  },
+  {
+    id: 'morning-main',
+    text: 'Ø£ÙŽØµÙ’Ø¨ÙŽØ­Ù’Ù†ÙŽØ§ ÙˆÙŽØ£ÙŽØµÙ’Ø¨ÙŽØ­ÙŽ Ø§Ù„Ù’Ù…ÙÙ„Ù’ÙƒÙ Ù„ÙÙ„ÙŽÙ‘Ù‡ÙØŒ ÙˆÙŽØ§Ù„Ù’Ø­ÙŽÙ…Ù’Ø¯Ù Ù„ÙÙ„ÙŽÙ‘Ù‡ÙØŒ Ù„ÙŽØ§ Ø¥ÙÙ„ÙŽÙ°Ù‡ÙŽ Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù ÙˆÙŽØ­Ù’Ø¯ÙŽÙ‡Ù Ù„ÙŽØ§ Ø´ÙŽØ±ÙÙŠÙƒÙŽ Ù„ÙŽÙ‡ÙØŒ Ù„ÙŽÙ‡Ù Ø§Ù„Ù’Ù…ÙÙ„Ù’ÙƒÙ ÙˆÙŽÙ„ÙŽÙ‡Ù Ø§Ù„Ù’Ø­ÙŽÙ…Ù’Ø¯Ù ÙˆÙŽÙ‡ÙÙˆÙŽ Ø¹ÙŽÙ„ÙŽÙ‰ ÙƒÙÙ„ÙÙ‘ Ø´ÙŽÙŠÙ’Ø¡Ù Ù‚ÙŽØ¯ÙÙŠØ±ÙŒØŒ Ø±ÙŽØ¨ÙÙ‘ Ø£ÙŽØ³Ù’Ø£ÙŽÙ„ÙÙƒÙŽ Ø®ÙŽÙŠÙ’Ø±ÙŽ Ù…ÙŽØ§ ÙÙÙŠ Ù‡ÙŽØ°ÙŽØ§ Ø§Ù„Ù’ÙŠÙŽÙˆÙ’Ù…Ù ÙˆÙŽØ®ÙŽÙŠÙ’Ø±ÙŽ Ù…ÙŽØ§ Ø¨ÙŽØ¹Ù’Ø¯ÙŽÙ‡ÙØŒ ÙˆÙŽØ£ÙŽØ¹ÙÙˆØ°Ù Ø¨ÙÙƒÙŽ Ù…ÙÙ†Ù’ Ø´ÙŽØ±ÙÙ‘ Ù…ÙŽØ§ ÙÙÙŠ Ù‡ÙŽØ°ÙŽØ§ Ø§Ù„Ù’ÙŠÙŽÙˆÙ’Ù…Ù ÙˆÙŽØ´ÙŽØ±ÙÙ‘ Ù…ÙŽØ§ Ø¨ÙŽØ¹Ù’Ø¯ÙŽÙ‡ÙØŒ Ø±ÙŽØ¨ÙÙ‘ Ø£ÙŽØ¹ÙÙˆØ°Ù Ø¨ÙÙƒÙŽ Ù…ÙÙ†ÙŽ Ø§Ù„Ù’ÙƒÙŽØ³ÙŽÙ„Ù ÙˆÙŽØ³ÙÙˆØ¡Ù Ø§Ù„Ù’ÙƒÙØ¨ÙŽØ±ÙØŒ Ø±ÙŽØ¨ÙÙ‘ Ø£ÙŽØ¹ÙÙˆØ°Ù Ø¨ÙÙƒÙŽ Ù…ÙÙ†Ù’ Ø¹ÙŽØ°ÙŽØ§Ø¨Ù ÙÙÙŠ Ø§Ù„Ù†ÙŽÙ‘Ø§Ø±Ù ÙˆÙŽØ¹ÙŽØ°ÙŽØ§Ø¨Ù ÙÙÙŠ Ø§Ù„Ù’Ù‚ÙŽØ¨Ù’Ø±Ù',
+    count: 1,
+    source: 'ØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 2723.',
+  },
+  {
+    id: 'morning-bika',
+    text: 'Ø§Ù„Ù„ÙŽÙ‘Ù‡ÙÙ…ÙŽÙ‘ Ø¨ÙÙƒÙŽ Ø£ÙŽØµÙ’Ø¨ÙŽØ­Ù’Ù†ÙŽØ§ØŒ ÙˆÙŽØ¨ÙÙƒÙŽ Ø£ÙŽÙ…Ù’Ø³ÙŽÙŠÙ’Ù†ÙŽØ§ØŒ ÙˆÙŽØ¨ÙÙƒÙŽ Ù†ÙŽØ­Ù’ÙŠÙŽØ§ØŒ ÙˆÙŽØ¨ÙÙƒÙŽ Ù†ÙŽÙ…ÙÙˆØªÙØŒ ÙˆÙŽØ¥ÙÙ„ÙŽÙŠÙ’ÙƒÙŽ Ø§Ù„Ù†ÙÙ‘Ø´ÙÙˆØ±Ù',
+    count: 1,
+    source: 'Ø³Ù†Ù† Ø§Ù„ØªØ±Ù…Ø°ÙŠ 3391.',
+  },
+  {
+    id: 'morning-sayyid',
+    text: sayyidIstighfar,
+    count: 1,
+    source: 'ØµØ­ÙŠØ­ Ø§Ù„Ø¨Ø®Ø§Ø±ÙŠ 6306.',
+  },
+  {
+    id: 'morning-witness',
+    text: 'Ø§Ù„Ù„ÙŽÙ‘Ù‡ÙÙ…ÙŽÙ‘ Ø¥ÙÙ†ÙÙ‘ÙŠ Ø£ÙŽØµÙ’Ø¨ÙŽØ­Ù’ØªÙ Ø£ÙØ´Ù’Ù‡ÙØ¯ÙÙƒÙŽØŒ ÙˆÙŽØ£ÙØ´Ù’Ù‡ÙØ¯Ù Ø­ÙŽÙ…ÙŽÙ„ÙŽØ©ÙŽ Ø¹ÙŽØ±Ù’Ø´ÙÙƒÙŽØŒ ÙˆÙŽÙ…ÙŽÙ„ÙŽØ§Ø¦ÙÙƒÙŽØªÙŽÙƒÙŽØŒ ÙˆÙŽØ¬ÙŽÙ…ÙÙŠØ¹ÙŽ Ø®ÙŽÙ„Ù’Ù‚ÙÙƒÙŽØŒ Ø£ÙŽÙ†ÙŽÙ‘ÙƒÙŽ Ø£ÙŽÙ†Ù’ØªÙŽ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù Ù„ÙŽØ§ Ø¥ÙÙ„ÙŽÙ°Ù‡ÙŽ Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø£ÙŽÙ†Ù’ØªÙŽ ÙˆÙŽØ­Ù’Ø¯ÙŽÙƒÙŽ Ù„ÙŽØ§ Ø´ÙŽØ±ÙÙŠÙƒÙŽ Ù„ÙŽÙƒÙŽØŒ ÙˆÙŽØ£ÙŽÙ†ÙŽÙ‘ Ù…ÙØ­ÙŽÙ…ÙŽÙ‘Ø¯Ù‹Ø§ Ø¹ÙŽØ¨Ù’Ø¯ÙÙƒÙŽ ÙˆÙŽØ±ÙŽØ³ÙÙˆÙ„ÙÙƒÙŽ',
+    count: 4,
+    source: 'Ø£Ø¨Ùˆ Ø¯Ø§ÙˆØ¯ 5069ØŒ ÙˆØ­Ø³Ù‘Ù† Ø¥Ø³Ù†Ø§Ø¯Ù‡ Ø¹Ø¯Ø¯ Ù…Ù† Ø£Ù‡Ù„ Ø§Ù„Ø¹Ù„Ù….',
+  },
+  {
+    id: 'morning-protection',
+    text: 'Ø¨ÙØ³Ù’Ù…Ù Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù Ø§Ù„ÙŽÙ‘Ø°ÙÙŠ Ù„ÙŽØ§ ÙŠÙŽØ¶ÙØ±ÙÙ‘ Ù…ÙŽØ¹ÙŽ Ø§Ø³Ù’Ù…ÙÙ‡Ù Ø´ÙŽÙŠÙ’Ø¡ÙŒ ÙÙÙŠ Ø§Ù„Ù’Ø£ÙŽØ±Ù’Ø¶Ù ÙˆÙŽÙ„ÙŽØ§ ÙÙÙŠ Ø§Ù„Ø³ÙŽÙ‘Ù…ÙŽØ§Ø¡Ù ÙˆÙŽÙ‡ÙÙˆÙŽ Ø§Ù„Ø³ÙŽÙ‘Ù…ÙÙŠØ¹Ù Ø§Ù„Ù’Ø¹ÙŽÙ„ÙÙŠÙ…Ù',
+    count: 3,
+    source: 'Ø£Ø¨Ùˆ Ø¯Ø§ÙˆØ¯ 5088ØŒ ÙˆØ§Ù„ØªØ±Ù…Ø°ÙŠ 3388.',
+  },
+  {
+    id: 'morning-pleased',
+    text: 'Ø±ÙŽØ¶ÙÙŠØªÙ Ø¨ÙØ§Ù„Ù„ÙŽÙ‘Ù‡Ù Ø±ÙŽØ¨Ù‹Ù‘Ø§ØŒ ÙˆÙŽØ¨ÙØ§Ù„Ù’Ø¥ÙØ³Ù’Ù„ÙŽØ§Ù…Ù Ø¯ÙÙŠÙ†Ù‹Ø§ØŒ ÙˆÙŽØ¨ÙÙ…ÙØ­ÙŽÙ…ÙŽÙ‘Ø¯Ù ï·º Ù†ÙŽØ¨ÙÙŠÙ‹Ù‘Ø§',
+    count: 3,
+    source: 'Ø£Ø¨Ùˆ Ø¯Ø§ÙˆØ¯ 5072ØŒ ÙˆØ§Ù„ØªØ±Ù…Ø°ÙŠ 3389.',
+  },
+  {
+    id: 'morning-subhan',
+    text: 'Ø³ÙØ¨Ù’Ø­ÙŽØ§Ù†ÙŽ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù ÙˆÙŽØ¨ÙØ­ÙŽÙ…Ù’Ø¯ÙÙ‡Ù',
+    count: 100,
+    source: 'ØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 2692.',
+  },
+  {
+    id: 'morning-tahlil',
+    text: 'Ù„ÙŽØ§ Ø¥ÙÙ„ÙŽÙ°Ù‡ÙŽ Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù ÙˆÙŽØ­Ù’Ø¯ÙŽÙ‡Ù Ù„ÙŽØ§ Ø´ÙŽØ±ÙÙŠÙƒÙŽ Ù„ÙŽÙ‡ÙØŒ Ù„ÙŽÙ‡Ù Ø§Ù„Ù’Ù…ÙÙ„Ù’ÙƒÙ ÙˆÙŽÙ„ÙŽÙ‡Ù Ø§Ù„Ù’Ø­ÙŽÙ…Ù’Ø¯ÙØŒ ÙˆÙŽÙ‡ÙÙˆÙŽ Ø¹ÙŽÙ„ÙŽÙ‰ ÙƒÙÙ„ÙÙ‘ Ø´ÙŽÙŠÙ’Ø¡Ù Ù‚ÙŽØ¯ÙÙŠØ±ÙŒ',
+    count: 10,
+    source: 'ÙˆØ±Ø¯Øª Ø¹Ø´Ø± Ù…Ø±Ø§Øª ÙÙŠ Ø£Ø°ÙƒØ§Ø± Ø§Ù„ØµØ¨Ø§Ø­ØŒ Ø§Ù„Ù†Ø³Ø§Ø¦ÙŠ ÙÙŠ Ø¹Ù…Ù„ Ø§Ù„ÙŠÙˆÙ… ÙˆØ§Ù„Ù„ÙŠÙ„Ø©.',
+  },
+];
+
+const eveningAdhkar: Dhikr[] = [
+  {
+    id: 'evening-kursi',
+    text: ayatKursi,
+    count: 1,
+    source: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠ â€“ Ø³ÙˆØ±Ø© Ø§Ù„Ø¨Ù‚Ø±Ø©: 255. ÙˆØ±Ø¯ ÙØ¶Ù„ Ù‚Ø±Ø§Ø¡ØªÙ‡Ø§ Ù…Ø³Ø§Ø¡Ù‹ ÙÙŠ Ø£Ø­Ø§Ø¯ÙŠØ« Ø§Ù„Ø£Ø°ÙƒØ§Ø±.',
+  },
+  {
+    id: 'evening-quls',
+    text: threeQuls,
+    count: 3,
+    source: 'Ø£Ø¨Ùˆ Ø¯Ø§ÙˆØ¯ 5082ØŒ ÙˆØ§Ù„ØªØ±Ù…Ø°ÙŠ. Ø­Ø³Ù‘Ù†Ù‡ Ø§Ù„Ø£Ù„Ø¨Ø§Ù†ÙŠ.',
+  },
+  {
+    id: 'evening-main',
+    text: 'Ø£ÙŽÙ…Ù’Ø³ÙŽÙŠÙ’Ù†ÙŽØ§ ÙˆÙŽØ£ÙŽÙ…Ù’Ø³ÙŽÙ‰ Ø§Ù„Ù’Ù…ÙÙ„Ù’ÙƒÙ Ù„ÙÙ„ÙŽÙ‘Ù‡ÙØŒ ÙˆÙŽØ§Ù„Ù’Ø­ÙŽÙ…Ù’Ø¯Ù Ù„ÙÙ„ÙŽÙ‘Ù‡ÙØŒ Ù„ÙŽØ§ Ø¥ÙÙ„ÙŽÙ°Ù‡ÙŽ Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù ÙˆÙŽØ­Ù’Ø¯ÙŽÙ‡Ù Ù„ÙŽØ§ Ø´ÙŽØ±ÙÙŠÙƒÙŽ Ù„ÙŽÙ‡ÙØŒ Ù„ÙŽÙ‡Ù Ø§Ù„Ù’Ù…ÙÙ„Ù’ÙƒÙ ÙˆÙŽÙ„ÙŽÙ‡Ù Ø§Ù„Ù’Ø­ÙŽÙ…Ù’Ø¯Ù ÙˆÙŽÙ‡ÙÙˆÙŽ Ø¹ÙŽÙ„ÙŽÙ‰ ÙƒÙÙ„ÙÙ‘ Ø´ÙŽÙŠÙ’Ø¡Ù Ù‚ÙŽØ¯ÙÙŠØ±ÙŒØŒ Ø±ÙŽØ¨ÙÙ‘ Ø£ÙŽØ³Ù’Ø£ÙŽÙ„ÙÙƒÙŽ Ø®ÙŽÙŠÙ’Ø±ÙŽ Ù…ÙŽØ§ ÙÙÙŠ Ù‡ÙŽØ°ÙÙ‡Ù Ø§Ù„Ù„ÙŽÙ‘ÙŠÙ’Ù„ÙŽØ©Ù ÙˆÙŽØ®ÙŽÙŠÙ’Ø±ÙŽ Ù…ÙŽØ§ Ø¨ÙŽØ¹Ù’Ø¯ÙŽÙ‡ÙŽØ§ØŒ ÙˆÙŽØ£ÙŽØ¹ÙÙˆØ°Ù Ø¨ÙÙƒÙŽ Ù…ÙÙ†Ù’ Ø´ÙŽØ±ÙÙ‘ Ù…ÙŽØ§ ÙÙÙŠ Ù‡ÙŽØ°ÙÙ‡Ù Ø§Ù„Ù„ÙŽÙ‘ÙŠÙ’Ù„ÙŽØ©Ù ÙˆÙŽØ´ÙŽØ±ÙÙ‘ Ù…ÙŽØ§ Ø¨ÙŽØ¹Ù’Ø¯ÙŽÙ‡ÙŽØ§ØŒ Ø±ÙŽØ¨ÙÙ‘ Ø£ÙŽØ¹ÙÙˆØ°Ù Ø¨ÙÙƒÙŽ Ù…ÙÙ†ÙŽ Ø§Ù„Ù’ÙƒÙŽØ³ÙŽÙ„Ù ÙˆÙŽØ³ÙÙˆØ¡Ù Ø§Ù„Ù’ÙƒÙØ¨ÙŽØ±ÙØŒ Ø±ÙŽØ¨ÙÙ‘ Ø£ÙŽØ¹ÙÙˆØ°Ù Ø¨ÙÙƒÙŽ Ù…ÙÙ†Ù’ Ø¹ÙŽØ°ÙŽØ§Ø¨Ù ÙÙÙŠ Ø§Ù„Ù†ÙŽÙ‘Ø§Ø±Ù ÙˆÙŽØ¹ÙŽØ°ÙŽØ§Ø¨Ù ÙÙÙŠ Ø§Ù„Ù’Ù‚ÙŽØ¨Ù’Ø±Ù',
+    count: 1,
+    source: 'ØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 2723.',
+  },
+  {
+    id: 'evening-bika',
+    text: 'Ø§Ù„Ù„ÙŽÙ‘Ù‡ÙÙ…ÙŽÙ‘ Ø¨ÙÙƒÙŽ Ø£ÙŽÙ…Ù’Ø³ÙŽÙŠÙ’Ù†ÙŽØ§ØŒ ÙˆÙŽØ¨ÙÙƒÙŽ Ø£ÙŽØµÙ’Ø¨ÙŽØ­Ù’Ù†ÙŽØ§ØŒ ÙˆÙŽØ¨ÙÙƒÙŽ Ù†ÙŽØ­Ù’ÙŠÙŽØ§ØŒ ÙˆÙŽØ¨ÙÙƒÙŽ Ù†ÙŽÙ…ÙÙˆØªÙØŒ ÙˆÙŽØ¥ÙÙ„ÙŽÙŠÙ’ÙƒÙŽ Ø§Ù„Ù’Ù…ÙŽØµÙÙŠØ±Ù',
+    count: 1,
+    source: 'Ø³Ù†Ù† Ø§Ù„ØªØ±Ù…Ø°ÙŠ 3391.',
+  },
+  {
+    id: 'evening-sayyid',
+    text: sayyidIstighfar,
+    count: 1,
+    source: 'ØµØ­ÙŠØ­ Ø§Ù„Ø¨Ø®Ø§Ø±ÙŠ 6306.',
+  },
+  {
+    id: 'evening-witness',
+    text: 'Ø§Ù„Ù„ÙŽÙ‘Ù‡ÙÙ…ÙŽÙ‘ Ø¥ÙÙ†ÙÙ‘ÙŠ Ø£ÙŽÙ…Ù’Ø³ÙŽÙŠÙ’ØªÙ Ø£ÙØ´Ù’Ù‡ÙØ¯ÙÙƒÙŽØŒ ÙˆÙŽØ£ÙØ´Ù’Ù‡ÙØ¯Ù Ø­ÙŽÙ…ÙŽÙ„ÙŽØ©ÙŽ Ø¹ÙŽØ±Ù’Ø´ÙÙƒÙŽØŒ ÙˆÙŽÙ…ÙŽÙ„ÙŽØ§Ø¦ÙÙƒÙŽØªÙŽÙƒÙŽØŒ ÙˆÙŽØ¬ÙŽÙ…ÙÙŠØ¹ÙŽ Ø®ÙŽÙ„Ù’Ù‚ÙÙƒÙŽØŒ Ø£ÙŽÙ†ÙŽÙ‘ÙƒÙŽ Ø£ÙŽÙ†Ù’ØªÙŽ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù Ù„ÙŽØ§ Ø¥ÙÙ„ÙŽÙ°Ù‡ÙŽ Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø£ÙŽÙ†Ù’ØªÙŽ ÙˆÙŽØ­Ù’Ø¯ÙŽÙƒÙŽ Ù„ÙŽØ§ Ø´ÙŽØ±ÙÙŠÙƒÙŽ Ù„ÙŽÙƒÙŽØŒ ÙˆÙŽØ£ÙŽÙ†ÙŽÙ‘ Ù…ÙØ­ÙŽÙ…ÙŽÙ‘Ø¯Ù‹Ø§ Ø¹ÙŽØ¨Ù’Ø¯ÙÙƒÙŽ ÙˆÙŽØ±ÙŽØ³ÙÙˆÙ„ÙÙƒÙŽ',
+    count: 4,
+    source: 'Ø£Ø¨Ùˆ Ø¯Ø§ÙˆØ¯ 5069ØŒ ÙˆØ­Ø³Ù‘Ù† Ø¥Ø³Ù†Ø§Ø¯Ù‡ Ø¹Ø¯Ø¯ Ù…Ù† Ø£Ù‡Ù„ Ø§Ù„Ø¹Ù„Ù….',
+  },
+  {
+    id: 'evening-protection',
+    text: 'Ø¨ÙØ³Ù’Ù…Ù Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù Ø§Ù„ÙŽÙ‘Ø°ÙÙŠ Ù„ÙŽØ§ ÙŠÙŽØ¶ÙØ±ÙÙ‘ Ù…ÙŽØ¹ÙŽ Ø§Ø³Ù’Ù…ÙÙ‡Ù Ø´ÙŽÙŠÙ’Ø¡ÙŒ ÙÙÙŠ Ø§Ù„Ù’Ø£ÙŽØ±Ù’Ø¶Ù ÙˆÙŽÙ„ÙŽØ§ ÙÙÙŠ Ø§Ù„Ø³ÙŽÙ‘Ù…ÙŽØ§Ø¡Ù ÙˆÙŽÙ‡ÙÙˆÙŽ Ø§Ù„Ø³ÙŽÙ‘Ù…ÙÙŠØ¹Ù Ø§Ù„Ù’Ø¹ÙŽÙ„ÙÙŠÙ…Ù',
+    count: 3,
+    source: 'Ø£Ø¨Ùˆ Ø¯Ø§ÙˆØ¯ 5088ØŒ ÙˆØ§Ù„ØªØ±Ù…Ø°ÙŠ 3388.',
+  },
+  {
+    id: 'evening-pleased',
+    text: 'Ø±ÙŽØ¶ÙÙŠØªÙ Ø¨ÙØ§Ù„Ù„ÙŽÙ‘Ù‡Ù Ø±ÙŽØ¨Ù‹Ù‘Ø§ØŒ ÙˆÙŽØ¨ÙØ§Ù„Ù’Ø¥ÙØ³Ù’Ù„ÙŽØ§Ù…Ù Ø¯ÙÙŠÙ†Ù‹Ø§ØŒ ÙˆÙŽØ¨ÙÙ…ÙØ­ÙŽÙ…ÙŽÙ‘Ø¯Ù ï·º Ù†ÙŽØ¨ÙÙŠÙ‹Ù‘Ø§',
+    count: 3,
+    source: 'Ø£Ø¨Ùˆ Ø¯Ø§ÙˆØ¯ 5072ØŒ ÙˆØ§Ù„ØªØ±Ù…Ø°ÙŠ 3389.',
+  },
+  {
+    id: 'evening-subhan',
+    text: 'Ø³ÙØ¨Ù’Ø­ÙŽØ§Ù†ÙŽ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù ÙˆÙŽØ¨ÙØ­ÙŽÙ…Ù’Ø¯ÙÙ‡Ù',
+    count: 100,
+    source: 'ØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 2692.',
+  },
+  {
+    id: 'evening-tahlil',
+    text: 'Ù„ÙŽØ§ Ø¥ÙÙ„ÙŽÙ°Ù‡ÙŽ Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù ÙˆÙŽØ­Ù’Ø¯ÙŽÙ‡Ù Ù„ÙŽØ§ Ø´ÙŽØ±ÙÙŠÙƒÙŽ Ù„ÙŽÙ‡ÙØŒ Ù„ÙŽÙ‡Ù Ø§Ù„Ù’Ù…ÙÙ„Ù’ÙƒÙ ÙˆÙŽÙ„ÙŽÙ‡Ù Ø§Ù„Ù’Ø­ÙŽÙ…Ù’Ø¯ÙØŒ ÙˆÙŽÙ‡ÙÙˆÙŽ Ø¹ÙŽÙ„ÙŽÙ‰ ÙƒÙÙ„ÙÙ‘ Ø´ÙŽÙŠÙ’Ø¡Ù Ù‚ÙŽØ¯ÙÙŠØ±ÙŒ',
+    count: 10,
+    source: 'ÙˆØ±Ø¯Øª Ø¹Ø´Ø± Ù…Ø±Ø§Øª ÙÙŠ Ø£Ø°ÙƒØ§Ø± Ø§Ù„ØµØ¨Ø§Ø­ ÙˆØ§Ù„Ù…Ø³Ø§Ø¡ØŒ Ø§Ù„Ù†Ø³Ø§Ø¦ÙŠ ÙÙŠ Ø¹Ù…Ù„ Ø§Ù„ÙŠÙˆÙ… ÙˆØ§Ù„Ù„ÙŠÙ„Ø©.',
+  },
+];
+
+const categories: Category[] = [
+  {
+    id: 'morning',
+    title: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„ØµØ¨Ø§Ø­',
+    subtitle: 'Ù…Ù† Ø£Ø°ÙƒØ§Ø± Ø§Ù„ØµØ¨Ø§Ø­ Ø§Ù„Ù…Ø£Ø«ÙˆØ±Ø©',
+    adhkar: morningAdhkar,
+  },
+  {
+    id: 'evening',
+    title: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„Ù…Ø³Ø§Ø¡',
+    subtitle: 'Ù…Ù† Ø£Ø°ÙƒØ§Ø± Ø§Ù„Ù…Ø³Ø§Ø¡ Ø§Ù„Ù…Ø£Ø«ÙˆØ±Ø©',
+    adhkar: eveningAdhkar,
+  },
+  {
+    id: 'prayer',
+    title: 'Ø£Ø°ÙƒØ§Ø± Ø¨Ø¹Ø¯ Ø§Ù„ØµÙ„Ø§Ø©',
+    subtitle: 'Ø§Ù„Ø£Ø°ÙƒØ§Ø± Ø§Ù„ÙˆØ§Ø±Ø¯Ø© Ø¨Ø¹Ø¯ Ø§Ù„ØªØ³Ù„ÙŠÙ…',
+    adhkar: [
+      {
+        id: 'prayer-istighfar',
+        text: 'Ø£ÙŽØ³Ù’ØªÙŽØºÙ’ÙÙØ±Ù Ø§Ù„Ù„ÙŽÙ‘Ù‡ÙŽ',
+        count: 3,
+        source: 'ØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 591.',
+      },
+      {
+        id: 'prayer-salam',
+        text: 'Ø§Ù„Ù„ÙŽÙ‘Ù‡ÙÙ…ÙŽÙ‘ Ø£ÙŽÙ†Ù’ØªÙŽ Ø§Ù„Ø³ÙŽÙ‘Ù„ÙŽØ§Ù…Ù ÙˆÙŽÙ…ÙÙ†Ù’ÙƒÙŽ Ø§Ù„Ø³ÙŽÙ‘Ù„ÙŽØ§Ù…ÙØŒ ØªÙŽØ¨ÙŽØ§Ø±ÙŽÙƒÙ’ØªÙŽ ÙŠÙŽØ§ Ø°ÙŽØ§ Ø§Ù„Ù’Ø¬ÙŽÙ„ÙŽØ§Ù„Ù ÙˆÙŽØ§Ù„Ù’Ø¥ÙÙƒÙ’Ø±ÙŽØ§Ù…Ù',
+        count: 1,
+        source: 'ØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 591.',
+      },
+      {
+        id: 'prayer-tahlil',
+        text: 'Ù„ÙŽØ§ Ø¥ÙÙ„ÙŽÙ°Ù‡ÙŽ Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù ÙˆÙŽØ­Ù’Ø¯ÙŽÙ‡Ù Ù„ÙŽØ§ Ø´ÙŽØ±ÙÙŠÙƒÙŽ Ù„ÙŽÙ‡ÙØŒ Ù„ÙŽÙ‡Ù Ø§Ù„Ù’Ù…ÙÙ„Ù’ÙƒÙ ÙˆÙŽÙ„ÙŽÙ‡Ù Ø§Ù„Ù’Ø­ÙŽÙ…Ù’Ø¯ÙØŒ ÙˆÙŽÙ‡ÙÙˆÙŽ Ø¹ÙŽÙ„ÙŽÙ‰ ÙƒÙÙ„ÙÙ‘ Ø´ÙŽÙŠÙ’Ø¡Ù Ù‚ÙŽØ¯ÙÙŠØ±ÙŒ. Ø§Ù„Ù„ÙŽÙ‘Ù‡ÙÙ…ÙŽÙ‘ Ù„ÙŽØ§ Ù…ÙŽØ§Ù†ÙØ¹ÙŽ Ù„ÙÙ…ÙŽØ§ Ø£ÙŽØ¹Ù’Ø·ÙŽÙŠÙ’ØªÙŽØŒ ÙˆÙŽÙ„ÙŽØ§ Ù…ÙØ¹Ù’Ø·ÙÙŠÙŽ Ù„ÙÙ…ÙŽØ§ Ù…ÙŽÙ†ÙŽØ¹Ù’ØªÙŽØŒ ÙˆÙŽÙ„ÙŽØ§ ÙŠÙŽÙ†Ù’ÙÙŽØ¹Ù Ø°ÙŽØ§ Ø§Ù„Ù’Ø¬ÙŽØ¯ÙÙ‘ Ù…ÙÙ†Ù’ÙƒÙŽ Ø§Ù„Ù’Ø¬ÙŽØ¯ÙÙ‘',
+        count: 1,
+        source: 'ØµØ­ÙŠØ­ Ø§Ù„Ø¨Ø®Ø§Ø±ÙŠ 844ØŒ ÙˆØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 593.',
+      },
+      {
+        id: 'prayer-subhan',
+        text: 'Ø³ÙØ¨Ù’Ø­ÙŽØ§Ù†ÙŽ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù',
+        count: 33,
+        source: 'ØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 597.',
+      },
+      {
+        id: 'prayer-hamd',
+        text: 'Ø§Ù„Ù’Ø­ÙŽÙ…Ù’Ø¯Ù Ù„ÙÙ„ÙŽÙ‘Ù‡Ù',
+        count: 33,
+        source: 'ØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 597.',
+      },
+      {
+        id: 'prayer-akbar',
+        text: 'Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù Ø£ÙŽÙƒÙ’Ø¨ÙŽØ±Ù',
+        count: 33,
+        source: 'ØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 597.',
+      },
+      {
+        id: 'prayer-completion',
+        text: 'Ù„ÙŽØ§ Ø¥ÙÙ„ÙŽÙ°Ù‡ÙŽ Ø¥ÙÙ„ÙŽÙ‘Ø§ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù ÙˆÙŽØ­Ù’Ø¯ÙŽÙ‡Ù Ù„ÙŽØ§ Ø´ÙŽØ±ÙÙŠÙƒÙŽ Ù„ÙŽÙ‡ÙØŒ Ù„ÙŽÙ‡Ù Ø§Ù„Ù’Ù…ÙÙ„Ù’ÙƒÙ ÙˆÙŽÙ„ÙŽÙ‡Ù Ø§Ù„Ù’Ø­ÙŽÙ…Ù’Ø¯ÙØŒ ÙˆÙŽÙ‡ÙÙˆÙŽ Ø¹ÙŽÙ„ÙŽÙ‰ ÙƒÙÙ„ÙÙ‘ Ø´ÙŽÙŠÙ’Ø¡Ù Ù‚ÙŽØ¯ÙÙŠØ±ÙŒ',
+        count: 1,
+        source: 'ØªÙ…Ø§Ù… Ø§Ù„Ù…Ø§Ø¦Ø© ÙÙŠ ØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 597.',
+      },
+      {
+        id: 'prayer-kursi',
+        text: ayatKursi,
+        count: 1,
+        source: 'Ø§Ù„Ù†Ø³Ø§Ø¦ÙŠ ÙÙŠ Ø§Ù„Ø³Ù†Ù† Ø§Ù„ÙƒØ¨Ø±Ù‰ 9848ØŒ ÙˆØµØ­Ø­Ù‡ Ø§Ù„Ø£Ù„Ø¨Ø§Ù†ÙŠ.',
+      },
+      {
+        id: 'prayer-quls',
+        text: threeQuls,
+        count: 1,
+        source: 'Ø£Ø¨Ùˆ Ø¯Ø§ÙˆØ¯ 1523ØŒ ÙˆØ§Ù„Ù†Ø³Ø§Ø¦ÙŠ 1336ØŒ ÙˆØ§Ù„ØªØ±Ù…Ø°ÙŠ 2903.',
+      },
+      {
+        id: 'prayer-help',
+        text: 'Ø§Ù„Ù„ÙŽÙ‘Ù‡ÙÙ…ÙŽÙ‘ Ø£ÙŽØ¹ÙÙ†ÙÙ‘ÙŠ Ø¹ÙŽÙ„ÙŽÙ‰ Ø°ÙÙƒÙ’Ø±ÙÙƒÙŽ ÙˆÙŽØ´ÙÙƒÙ’Ø±ÙÙƒÙŽ ÙˆÙŽØ­ÙØ³Ù’Ù†Ù Ø¹ÙØ¨ÙŽØ§Ø¯ÙŽØªÙÙƒÙŽ',
+        count: 1,
+        source: 'Ø£Ø¨Ùˆ Ø¯Ø§ÙˆØ¯ 1522ØŒ ÙˆØ§Ù„Ù†Ø³Ø§Ø¦ÙŠ 1303.',
+      },
+    ],
+  },
+  {
+    id: 'sleep',
+    title: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„Ù†ÙˆÙ…',
+    subtitle: 'Ø£Ø°ÙƒØ§Ø± Ø«Ø§Ø¨ØªØ© Ù‚Ø¨Ù„ Ø§Ù„Ù†ÙˆÙ…',
+    adhkar: [
+      {
+        id: 'sleep-dua',
+        text: 'Ø¨ÙØ§Ø³Ù’Ù…ÙÙƒÙŽ Ø§Ù„Ù„ÙŽÙ‘Ù‡ÙÙ…ÙŽÙ‘ Ø£ÙŽÙ…ÙÙˆØªÙ ÙˆÙŽØ£ÙŽØ­Ù’ÙŠÙŽØ§',
+        count: 1,
+        source: 'ØµØ­ÙŠØ­ Ø§Ù„Ø¨Ø®Ø§Ø±ÙŠ 6324.',
+      },
+      {
+        id: 'sleep-kursi',
+        text: ayatKursi,
+        count: 1,
+        source: 'Ø¢ÙŠØ© Ø§Ù„ÙƒØ±Ø³ÙŠØŒ ÙˆÙØ¶Ù„ Ù‚Ø±Ø§Ø¡ØªÙ‡Ø§ Ù‚Ø¨Ù„ Ø§Ù„Ù†ÙˆÙ… ÙÙŠ ØµØ­ÙŠØ­ Ø§Ù„Ø¨Ø®Ø§Ø±ÙŠ 2311.',
+      },
+      {
+        id: 'sleep-quls',
+        text: threeQuls,
+        count: 3,
+        source: 'ØµØ­ÙŠØ­ Ø§Ù„Ø¨Ø®Ø§Ø±ÙŠ 5017. ÙƒØ§Ù† Ø§Ù„Ù†Ø¨ÙŠ ï·º ÙŠØ¬Ù…Ø¹ ÙƒÙÙŠÙ‡ ÙˆÙŠÙ†ÙØ« ÙÙŠÙ‡Ù…Ø§ ÙˆÙŠÙ‚Ø±Ø£ Ø§Ù„Ø³ÙˆØ±.',
+      },
+      {
+        id: 'sleep-tasbih',
+        text: 'Ø³ÙØ¨Ù’Ø­ÙŽØ§Ù†ÙŽ Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù',
+        count: 33,
+        source: 'ØµØ­ÙŠØ­ Ø§Ù„Ø¨Ø®Ø§Ø±ÙŠ 6318ØŒ ÙˆØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 2727.',
+      },
+      {
+        id: 'sleep-hamd',
+        text: 'Ø§Ù„Ù’Ø­ÙŽÙ…Ù’Ø¯Ù Ù„ÙÙ„ÙŽÙ‘Ù‡Ù',
+        count: 33,
+        source: 'ØµØ­ÙŠØ­ Ø§Ù„Ø¨Ø®Ø§Ø±ÙŠ 6318ØŒ ÙˆØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 2727.',
+      },
+      {
+        id: 'sleep-takbir',
+        text: 'Ø§Ù„Ù„ÙŽÙ‘Ù‡Ù Ø£ÙŽÙƒÙ’Ø¨ÙŽØ±Ù',
+        count: 34,
+        source: 'ØµØ­ÙŠØ­ Ø§Ù„Ø¨Ø®Ø§Ø±ÙŠ 6318ØŒ ÙˆØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 2727.',
+      },
+      {
+        id: 'sleep-last',
+        text: lastTwoAyat,
+        count: 1,
+        source: 'Ø¢Ø®Ø± Ø¢ÙŠØªÙŠÙ† Ù…Ù† Ø³ÙˆØ±Ø© Ø§Ù„Ø¨Ù‚Ø±Ø© (285â€“286). ØµØ­ÙŠØ­ Ø§Ù„Ø¨Ø®Ø§Ø±ÙŠ 5009ØŒ ÙˆØµØ­ÙŠØ­ Ù…Ø³Ù„Ù… 808.',
+      },
+    ],
+  },
+  {
+    id: 'wake',
+    title: 'Ø£Ø°ÙƒØ§Ø± Ø§Ù„Ø§Ø³ØªÙŠÙ‚Ø§Ø¸',
+    subtitle: 'Ø£ÙˆÙ„ Ù…Ø§ ØªÙ‚ÙˆÙ„Ù‡ Ø¨Ø¹Ø¯ Ø§Ù„Ø§Ø³ØªÙŠÙ‚Ø§Ø¸',
+    adhkar: [
+      {
+        id: 'wake-main',
+        text: 'Ø§Ù„Ù’Ø­ÙŽÙ…Ù’Ø¯Ù Ù„ÙÙ„ÙŽÙ‘Ù‡Ù Ø§Ù„ÙŽÙ‘Ø°ÙÙŠ Ø£ÙŽØ­Ù’ÙŠÙŽØ§Ù†ÙŽØ§ Ø¨ÙŽØ¹Ù’Ø¯ÙŽ Ù…ÙŽØ§ Ø£ÙŽÙ…ÙŽØ§ØªÙŽÙ†ÙŽØ§ ÙˆÙŽØ¥ÙÙ„ÙŽÙŠÙ’Ù‡Ù Ø§Ù„Ù†ÙÙ‘Ø´ÙÙˆØ±Ù',
+        count: 1,
+        source: 'ØµØ­ÙŠØ­ Ø§Ù„Ø¨Ø®Ø§Ø±ÙŠ 6324.',
+      },
+    ],
+  },
+];
+
+export default function AdhkarScreen() {
+  const [selectedCategory, setSelectedCategory] = useState('morning');
+  const [progress, setProgress] = useState<Record<string, number>>({});
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  useEffect(() => {
+    const loadProgress = async () => {
+      try {
+        const saved = await AsyncStorage.getItem(STORAGE_KEY);
+        if (saved) setProgress(JSON.parse(saved));
+      } catch (error) {
+        console.log('Adhkar loading error:', error);
+      } finally {
+        setIsLoaded(true);
+      }
+    };
+
+    loadProgress();
+  }, []);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(progress)).catch(
+      error => console.log('Adhkar saving error:', error)
+    );
+  }, [progress, isLoaded]);
+
+  const activeCategory =
+    categories.find(item => item.id === selectedCategory) ?? categories[0];
+
+  const completedCount = activeCategory.adhkar.filter(
+    item => (progress[item.id] ?? 0) >= item.count
+  ).length;
+
+  const totalCount = activeCategory.adhkar.length;
+  const percentage = totalCount
+    ? Math.round((completedCount / totalCount) * 100)
+    : 0;
+
+  const increment = (dhikr: Dhikr) => {
+    const current = progress[dhikr.id] ?? 0;
+    if (current >= dhikr.count) return;
+
+    setProgress(previous => ({
+      ...previous,
+      [dhikr.id]: current + 1,
+    }));
+  };
+
+  const resetCategory = () => {
+    setProgress(previous => {
+      const updated = { ...previous };
+      activeCategory.adhkar.forEach(item => delete updated[item.id]);
+      return updated;
+    });
+  };
+
+  if (!isLoaded) {
+    return (
+      <View style={styles.loadingContainer}>
+        <StatusBar barStyle="light-content" />
+        <ActivityIndicator size="large" color="#E8C36A" />
+        <Text style={styles.loadingText}>Ø¬Ø§Ø±ÙŠ ØªØ­Ù…ÙŠÙ„ Ø§Ù„Ø£Ø°ÙƒØ§Ø±...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" />
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        <View style={styles.header}>
+          <Text style={styles.headerSmall}>Ø£Ø«ÙŽØ± | ATHAR</Text>
+          <Text style={styles.headerTitle}>Ø§Ù„Ø£Ø°ÙƒØ§Ø±</Text>
+          <Text style={styles.headerSubtitle}>
+            Ø£Ø°ÙƒØ§Ø± Ù…Ù† Ø§Ù„Ù‚Ø±Ø¢Ù† Ø§Ù„ÙƒØ±ÙŠÙ… ÙˆØ§Ù„Ø³Ù†Ø© Ø§Ù„Ù†Ø¨ÙˆÙŠØ©
+          </Text>
+        </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.categoriesContainer}
+        >
+          {categories.map(category => {
+            const isActive = selectedCategory === category.id;
+
+            return (
+              <TouchableOpacity
+                key={category.id}
+                style={[
+                  styles.categoryButton,
+                  isActive && styles.activeCategoryButton,
+                ]}
+                onPress={() => setSelectedCategory(category.id)}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.categoryText,
+                    isActive && styles.activeCategoryText,
+                  ]}
+                >
+                  {category.title}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        <View style={styles.progressCard}>
+          <View style={styles.progressHeader}>
+            <View>
+              <Text style={styles.progressTitle}>Ø¥Ù†Ø¬Ø§Ø²Ùƒ</Text>
+              <Text style={styles.progressSubtitle}>
+                {activeCategory.subtitle}
+              </Text>
+            </View>
+            <Text style={styles.percentage}>{percentage}%</Text>
+          </View>
+
+          <View style={styles.progressTrack}>
+            <View
+              style={[styles.progressFill, { width: `${percentage}%` }]}
+            />
+          </View>
+
+          <Text style={styles.progressCount}>
+            Ø£ÙƒÙ…Ù„Øª {completedCount} Ù…Ù† {totalCount} Ø£Ø°ÙƒØ§Ø±
+          </Text>
+        </View>
+
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>{activeCategory.title}</Text>
+          <TouchableOpacity onPress={resetCategory}>
+            <Text style={styles.resetText}>Ø¥Ø¹Ø§Ø¯Ø© Ø§Ù„ØªØ¹ÙŠÙŠÙ†</Text>
+          </TouchableOpacity>
+        </View>
+
+        {activeCategory.adhkar.map((dhikr, index) => {
+          const current = progress[dhikr.id] ?? 0;
+          const isCompleted = current >= dhikr.count;
+
+          return (
+            <View key={dhikr.id} style={styles.dhikrCard}>
+              <View style={styles.dhikrTop}>
+                <Text style={styles.dhikrNumber}>
+                  {String(index + 1).padStart(2, '0')}
+                </Text>
+                <View
+                  style={[
+                    styles.statusDot,
+                    isCompleted && styles.completedDot,
+                  ]}
+                />
+              </View>
+
+              <Text style={styles.dhikrText}>{dhikr.text}</Text>
+
+              <Text style={styles.sourceText}>
+                Ø§Ù„Ù…ØµØ¯Ø±: {dhikr.source}
+              </Text>
+
+              <View style={styles.dhikrBottom}>
+                <Text style={styles.targetText}>
+                  Ø§Ù„ØªÙƒØ±Ø§Ø± Ø§Ù„Ù…Ø·Ù„ÙˆØ¨: {dhikr.count}
+                </Text>
+
+                <TouchableOpacity
+                  style={[
+                    styles.counterButton,
+                    isCompleted && styles.completedButton,
+                  ]}
+                  onPress={() => increment(dhikr)}
+                  disabled={isCompleted}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.counterText,
+                      isCompleted && styles.completedCounterText,
+                    ]}
+                  >
+                    {isCompleted ? 'ØªÙ… âœ“' : `${current} / ${dhikr.count}`}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          );
+        })}
+
+        <Text style={styles.footerText}>
+          Ø§Ù„Ù„Ù‡Ù… Ø§Ø¬Ø¹Ù„Ù†Ø§ Ù…Ù† Ø§Ù„Ø°Ø§ÙƒØ±ÙŠÙ† Ø§Ù„Ù„Ù‡ ÙƒØ«ÙŠØ±Ù‹Ø§
+        </Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#071D18',
+  },
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: '#071D18',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    color: '#AFC3B8',
+    marginTop: 14,
+    fontSize: 14,
+  },
+  scrollContent: {
+    paddingHorizontal: 18,
+    paddingTop: 55,
+    paddingBottom: 35,
+  },
+  header: {
+    alignItems: 'center',
+    marginBottom: 28,
+  },
+  headerSmall: {
+    color: '#E8C36A',
+    fontSize: 12,
+    letterSpacing: 3,
+    marginBottom: 8,
+  },
+  headerTitle: {
+    color: '#F8F4E9',
+    fontSize: 32,
+    fontWeight: 'bold',
+  },
+  headerSubtitle: {
+    color: '#AFC3B8',
+    fontSize: 14,
+    marginTop: 8,
+  },
+  categoriesContainer: {
+    gap: 10,
+    paddingBottom: 20,
+  },
+  categoryButton: {
+    backgroundColor: '#102B25',
+    borderWidth: 1,
+    borderColor: '#294B3D',
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+  },
+  activeCategoryButton: {
+    backgroundColor: '#E8C36A',
+    borderColor: '#E8C36A',
+  },
+  categoryText: {
+    color: '#AFC3B8',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  activeCategoryText: {
+    color: '#071D18',
+    fontWeight: 'bold',
+  },
+  progressCard: {
+    backgroundColor: '#102B25',
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#294B3D',
+    marginBottom: 28,
+  },
+  progressHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  progressTitle: {
+    color: '#F8F4E9',
+    fontSize: 17,
+    fontWeight: 'bold',
+  },
+  progressSubtitle: {
+    color: '#AFC3B8',
+    fontSize: 12,
+    marginTop: 5,
+  },
+  percentage: {
+    color: '#E8C36A',
+    fontSize: 25,
+    fontWeight: 'bold',
+  },
+  progressTrack: {
+    height: 8,
+    backgroundColor: '#294B3D',
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: '#E8C36A',
+    borderRadius: 10,
+  },
+  progressCount: {
+    color: '#AFC3B8',
+    fontSize: 12,
+    marginTop: 12,
+    textAlign: 'right',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 15,
+  },
+  sectionTitle: {
+    color: '#F8F4E9',
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+  resetText: {
+    color: '#E8C36A',
+    fontSize: 12,
+  },
+  dhikrCard: {
+    backgroundColor: '#102B25',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#294B3D',
+    padding: 18,
+    marginBottom: 14,
+  },
+  dhikrTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 15,
+  },
+  dhikrNumber: {
+    color: '#E8C36A',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  statusDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: '#526B5D',
+  },
+  completedDot: {
+    backgroundColor: '#E8C36A',
+  },
+  dhikrText: {
+    color: '#F8F4E9',
+    fontSize: 19,
+    lineHeight: 40,
+    textAlign: 'center',
+    writingDirection: 'rtl',
+    marginBottom: 16,
+  },
+  sourceText: {
+    color: '#AFC3B8',
+    fontSize: 11,
+    lineHeight: 19,
+    textAlign: 'right',
+    marginBottom: 16,
+  },
+  dhikrBottom: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: '#294B3D',
+    paddingTop: 14,
+  },
+  targetText: {
+    color: '#AFC3B8',
+    fontSize: 12,
+  },
+  counterButton: {
+    backgroundColor: '#183D32',
+    borderWidth: 1,
+    borderColor: '#E8C36A',
+    borderRadius: 20,
+    paddingHorizontal: 17,
+    paddingVertical: 9,
+    minWidth: 90,
+    alignItems: 'center',
+  },
+  counterText: {
+    color: '#E8C36A',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  completedButton: {
+    backgroundColor: '#E8C36A',
+  },
+  completedCounterText: {
+    color: '#071D18',
+  },
+  footerText: {
+    color: '#AFC3B8',
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: 20,
+    marginBottom: 10,
+  },
+});
+
