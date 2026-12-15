@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -11,7 +11,7 @@ import {
 } from "react-native";
 
 import {
-  getCurrentLocation,
+  getAvailableLocation,
   getPrayerTimesForDate,
   type PrayerTimes,
 } from "../../services/prayerService";
@@ -100,7 +100,7 @@ function getNextPrayer(times: PrayerTimes, now: Date) {
 
   const tomorrowFajr = parsePrayerDate(
     times.Fajr,
-    tomorrow
+    tomorrow,
   );
 
   if (!tomorrowFajr) return null;
@@ -125,42 +125,77 @@ export default function PrayerTimesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
+  const mountedRef = useRef(false);
+  const requestIdRef = useRef(0);
+
   const loadTimes = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+
+    setLoading(true);
+    setError("");
+
     try {
-      setError("");
-
-      const location = await getCurrentLocation();
-
-      setCity(`${location.city}، مصر`);
+      const location = await getAvailableLocation();
 
       const result = await getPrayerTimesForDate(
         new Date(),
         location.latitude,
-        location.longitude
+        location.longitude,
       );
 
+      // تجاهل أي طلب قديم أو نتيجة بعد مغادرة الشاشة
+      if (
+        !mountedRef.current ||
+        requestId !== requestIdRef.current
+      ) {
+        return;
+      }
+
+      setCity(`${location.city}، مصر`);
       setTimes(result);
 
       console.log("ATHAR: Prayer times loaded successfully");
     } catch (err) {
       console.log("ATHAR prayer times error:", err);
 
+      if (
+        !mountedRef.current ||
+        requestId !== requestIdRef.current
+      ) {
+        return;
+      }
+
       setError("تعذر تحميل المواقيت. تأكد من الموقع والإنترنت.");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (
+        mountedRef.current &&
+        requestId === requestIdRef.current
+      ) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
   // تحميل المواقيت عند فتح الصفحة
   useEffect(() => {
-    loadTimes();
+    mountedRef.current = true;
+
+    const loadTimer = setTimeout(() => {
+      void loadTimes();
+    }, 0);
 
     const clockTimer = setInterval(() => {
       setNow(new Date());
     }, 1000);
 
-    return () => clearInterval(clockTimer);
+    return () => {
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+
+      clearTimeout(loadTimer);
+      clearInterval(clockTimer);
+    };
   }, [loadTimes]);
 
   // تحديث المواقيت عند دخول يوم جديد
@@ -172,7 +207,7 @@ export default function PrayerTimesScreen() {
 
       if (currentDate !== previousDate) {
         previousDate = currentDate;
-        loadTimes();
+        void loadTimes();
       }
     }, 60000);
 
@@ -181,12 +216,11 @@ export default function PrayerTimesScreen() {
 
   const onRefresh = () => {
     setRefreshing(true);
-    loadTimes();
+    void loadTimes();
   };
 
   const onRetry = () => {
-    setLoading(true);
-    loadTimes();
+    void loadTimes();
   };
 
   const nextPrayer = times
@@ -197,8 +231,8 @@ export default function PrayerTimesScreen() {
     ? Math.max(
         0,
         Math.floor(
-          (nextPrayer.date.getTime() - now.getTime()) / 1000
-        )
+          (nextPrayer.date.getTime() - now.getTime()) / 1000,
+        ),
       )
     : 0;
 
@@ -259,7 +293,7 @@ export default function PrayerTimesScreen() {
               {formatTime(
                 times?.[
                   nextPrayer.key as keyof PrayerTimes
-                ]
+                ],
               )}
             </Text>
           )}
@@ -340,7 +374,7 @@ export default function PrayerTimesScreen() {
                     {formatTime(
                       times?.[
                         prayer.key as keyof PrayerTimes
-                      ]
+                      ],
                     )}
                   </Text>
                 </View>
@@ -361,6 +395,10 @@ export default function PrayerTimesScreen() {
 
         <Text style={styles.footer}>
           أثَر | ATHAR
+        </Text>
+
+        <Text style={styles.developer}>
+          Developed by Ahmed Mahmoud
         </Text>
       </ScrollView>
     </View>
@@ -563,5 +601,13 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: 30,
     letterSpacing: 4,
+  },
+
+  developer: {
+    color: "#71877B",
+    textAlign: "center",
+    fontSize: 11,
+    marginTop: 8,
+    letterSpacing: 1,
   },
 });

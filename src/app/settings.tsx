@@ -1,5 +1,5 @@
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from "react";
 
 import {
   View,
@@ -8,36 +8,35 @@ import {
   Switch,
   ScrollView,
   ActivityIndicator,
-  TouchableOpacity,
-} from 'react-native';
+} from "react-native";
 
 import {
   AdhanSettings,
   defaultSettings,
   getAdhanSettings,
   saveAdhanSettings,
-} from '../services/adhanSettings';
+} from "../services/adhanSettings";
 
-import { getCurrentLocation } from '../services/prayerService';
+import { getAvailableLocation } from "../services/prayerService";
 
 import {
   scheduleNextSevenDaysAdhanNotifications,
-} from '../services/notificationService';
+} from "../services/notificationService";
 
 const prayerList = [
-  { key: 'Fajr', name: 'الفجر', icon: '☀' },
-  { key: 'Dhuhr', name: 'الظهر', icon: '☀' },
-  { key: 'Asr', name: 'العصر', icon: '🌤' },
-  { key: 'Maghrib', name: 'المغرب', icon: '🌅' },
-  { key: 'Isha', name: 'العشاء', icon: '☾' },
+  { key: "Fajr", name: "الفجر", icon: "☀" },
+  { key: "Dhuhr", name: "الظهر", icon: "☀" },
+  { key: "Asr", name: "العصر", icon: "🌤" },
+  { key: "Maghrib", name: "المغرب", icon: "🌅" },
+  { key: "Isha", name: "العشاء", icon: "☾" },
 ] as const;
 
 const prayerArabicNames: Record<keyof AdhanSettings, string> = {
-  Fajr: 'الفجر',
-  Dhuhr: 'الظهر',
-  Asr: 'العصر',
-  Maghrib: 'المغرب',
-  Isha: 'العشاء',
+  Fajr: "الفجر",
+  Dhuhr: "الظهر",
+  Asr: "العصر",
+  Maghrib: "المغرب",
+  Isha: "العشاء",
 };
 
 export default function SettingsScreen() {
@@ -45,177 +44,117 @@ export default function SettingsScreen() {
     useState<AdhanSettings>(defaultSettings);
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [message, setMessage] = useState('');
+  const [updating, setUpdating] = useState(false);
+  const [message, setMessage] = useState("");
   const [locationName, setLocationName] =
-    useState('جاري تحديد الموقع...');
+    useState("جاري تحميل الموقع...");
 
   const settingsRef = useRef<AdhanSettings>(defaultSettings);
   const changeIdRef = useRef(0);
-
-  // ترتيب عمليات الحفظ والجدولة لمنع تعارضها.
   const workQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const mountedRef = useRef(true);
+
+  // ==============================
+  // حفظ الإعدادات وتحديث الجدولة
+  // ==============================
 
   function queueSettingsUpdate(changeId: number) {
     workQueueRef.current = workQueueRef.current
       .then(async () => {
-        const latestSettings = settingsRef.current;
+        // تجاهل العمليات التي استبدلها تغيير أحدث
+        if (changeId !== changeIdRef.current) return;
+
+        const latestSettings = { ...settingsRef.current };
 
         await saveAdhanSettings(latestSettings);
 
-        // تجاهل أي عملية قديمة لو المستخدم غيّر الإعدادات بعدها.
+        // لو المستخدم غيّر إعدادًا أثناء الحفظ
         if (changeId !== changeIdRef.current) return;
 
-        setMessage(
-          'تم حفظ الإعدادات، جاري تحديث مواعيد الإشعارات...'
-        );
+        if (mountedRef.current) {
+          setMessage("تم حفظ الإعدادات، جاري تحديث الإشعارات...");
+        }
+
+        const location = await getAvailableLocation();
+
+        if (changeId !== changeIdRef.current) return;
 
         const count =
           await scheduleNextSevenDaysAdhanNotifications(
-            latestSettings
+            latestSettings,
+            location,
           );
 
-        if (changeId === changeIdRef.current) {
+        if (changeId === changeIdRef.current && mountedRef.current) {
           setMessage(
-            `تم تحديث الإعدادات بنجاح. الإشعارات المجدولة: ${count}`
+            `تم تحديث الإعدادات بنجاح. الإشعارات المجدولة: ${count}`,
           );
+          setUpdating(false);
         }
       })
       .catch((error) => {
-        console.log('ATHAR settings update error:', error);
+        console.error("ATHAR settings update error:", error);
 
-        if (changeId === changeIdRef.current) {
+        if (changeId === changeIdRef.current && mountedRef.current) {
           setMessage(
-            'حصل خطأ أثناء حفظ الإعدادات أو تحديث الإشعارات'
+            "تم حفظ الإعدادات، لكن تعذر تحديث الإشعارات. حاول مرة أخرى.",
           );
+          setUpdating(false);
         }
       });
   }
 
+  // ==============================
+  // تحميل الإعدادات والموقع
+  // ==============================
+
   useEffect(() => {
-    let mounted = true;
+    mountedRef.current = true;
 
     async function loadSettings() {
       try {
-        const saved = await getAdhanSettings();
+        const [saved, location] = await Promise.all([
+          getAdhanSettings(),
+          getAvailableLocation().catch(() => null),
+        ]);
 
-        if (!mounted) return;
+        if (!mountedRef.current) return;
 
         settingsRef.current = saved;
         setSettings(saved);
-        setLoading(false);
 
-        const initialChangeId = changeIdRef.current;
-
-        workQueueRef.current = workQueueRef.current
-          .then(async () => {
-            const latestSettings = settingsRef.current;
-
-            const location = await getCurrentLocation();
-
-            if (!mounted) return;
-
-            setLocationName(`${location.city}، مصر`);
-
-            const count =
-              await scheduleNextSevenDaysAdhanNotifications(
-                latestSettings,
-                location
-              );
-
-            if (
-              mounted &&
-              initialChangeId === changeIdRef.current
-            ) {
-              setMessage(
-                `تم جدولة ${count} إشعار خلال 7 أيام`
-              );
-            }
-          })
-          .catch((error) => {
-            console.log(
-              'ATHAR initial scheduling error:',
-              error
-            );
-
-            if (mounted) {
-              setMessage('تعذر تحديث جدول الإشعارات');
-            }
-          });
+        setLocationName(
+          location
+            ? `${location.city}، مصر`
+            : "لم يتم تحديد الموقع بعد",
+        );
       } catch (error) {
-        console.log('ATHAR settings loading error:', error);
+        console.error("ATHAR settings loading error:", error);
 
-        if (mounted) {
-          setMessage('تعذر تحميل الإعدادات');
+        if (mountedRef.current) {
+          setMessage("تعذر تحميل الإعدادات");
+        }
+      } finally {
+        if (mountedRef.current) {
           setLoading(false);
         }
       }
     }
 
-    loadSettings();
+    void loadSettings();
 
     return () => {
-      mounted = false;
+      mountedRef.current = false;
     };
   }, []);
 
-  async function refreshLocation() {
-    if (refreshing || loading) return;
-
-    try {
-      setRefreshing(true);
-      setMessage('جاري تحديث موقعك والمواقيت...');
-
-      // جلب الموقع مرة واحدة فقط.
-      const location = await getCurrentLocation();
-
-      setLocationName(`${location.city}، مصر`);
-
-      const currentChangeId = changeIdRef.current;
-
-      // إضافة عملية تحديث الموقع إلى طابور العمليات.
-      const refreshTask = workQueueRef.current
-        .then(async () => {
-          const latestSettings = settingsRef.current;
-
-          const count =
-            await scheduleNextSevenDaysAdhanNotifications(
-              latestSettings,
-              location
-            );
-
-          if (currentChangeId === changeIdRef.current) {
-            setMessage(
-              `تم تحديث الموقع وجدولة ${count} إشعار`
-            );
-          }
-        })
-        .catch((error) => {
-          console.log(
-            'ATHAR location scheduling error:',
-            error
-          );
-
-          if (currentChangeId === changeIdRef.current) {
-            setMessage('تعذر تحديث جدول الإشعارات');
-          }
-        });
-
-      workQueueRef.current = refreshTask;
-
-      // انتظار انتهاء الجدولة قبل إيقاف مؤشر التحميل.
-      await refreshTask;
-    } catch (error) {
-      console.log('ATHAR location refresh error:', error);
-      setMessage('تعذر تحديث الموقع');
-    } finally {
-      setRefreshing(false);
-    }
-  }
+  // ==============================
+  // تشغيل أو إيقاف إشعار صلاة
+  // ==============================
 
   function togglePrayer(
     key: keyof AdhanSettings,
-    value: boolean
+    value: boolean,
   ) {
     const updated: AdhanSettings = {
       ...settingsRef.current,
@@ -227,10 +166,12 @@ export default function SettingsScreen() {
 
     const changeId = ++changeIdRef.current;
 
-    const action = value ? 'تفعيل' : 'إيقاف';
+    const action = value ? "تفعيل" : "إيقاف";
+
+    setUpdating(true);
 
     setMessage(
-      `تم ${action} إشعار صلاة ${prayerArabicNames[key]}، جاري تحديث الجدولة...`
+      `تم ${action} إشعار صلاة ${prayerArabicNames[key]}، جاري التحديث...`,
     );
 
     queueSettingsUpdate(changeId);
@@ -244,7 +185,9 @@ export default function SettingsScreen() {
     >
       <View style={styles.header}>
         <Text style={styles.moon}>☾</Text>
+
         <Text style={styles.title}>الإعدادات</Text>
+
         <Text style={styles.subtitle}>
           خصص تجربة أثَر كما تحب
         </Text>
@@ -258,27 +201,16 @@ export default function SettingsScreen() {
         <Text style={styles.locationIcon}>⌖</Text>
 
         <Text style={styles.locationLabel}>
-          موقعك الحالي
+          آخر موقع محفوظ
         </Text>
 
         <Text style={styles.locationName}>
           {locationName}
         </Text>
 
-        <TouchableOpacity
-          style={[
-            styles.refreshButton,
-            (refreshing || loading) && styles.disabledButton,
-          ]}
-          onPress={refreshLocation}
-          disabled={refreshing || loading}
-        >
-          <Text style={styles.refreshButtonText}>
-            {refreshing
-              ? 'جاري التحديث...'
-              : '↻ تحديث الموقع والمواقيت'}
-          </Text>
-        </TouchableOpacity>
+        <Text style={styles.locationHint}>
+          يتم استخدام آخر موقع محفوظ لحساب مواقيت الصلاة
+        </Text>
       </View>
 
       <Text style={styles.sectionTitle}>
@@ -318,16 +250,25 @@ export default function SettingsScreen() {
                   togglePrayer(prayer.key, value)
                 }
                 trackColor={{
-                  false: '#405047',
-                  true: '#B99445',
+                  false: "#405047",
+                  true: "#B99445",
                 }}
                 thumbColor="#FFFFFF"
+                disabled={loading}
               />
             </View>
           ))}
 
           {!!message && (
             <View style={styles.messageCard}>
+              {updating && (
+                <ActivityIndicator
+                  color="#E8C36A"
+                  size="small"
+                  style={styles.messageLoader}
+                />
+              )}
+
               <Text style={styles.message}>
                 {message}
               </Text>
@@ -352,7 +293,7 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#071D18',
+    backgroundColor: "#071D18",
   },
   content: {
     padding: 20,
@@ -360,129 +301,124 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   header: {
-    alignItems: 'center',
+    alignItems: "center",
     marginBottom: 32,
   },
   moon: {
-    color: '#E8C36A',
+    color: "#E8C36A",
     fontSize: 42,
     marginBottom: 8,
   },
   title: {
-    color: '#F2D58A',
+    color: "#F2D58A",
     fontSize: 29,
-    fontWeight: 'bold',
+    fontWeight: "bold",
   },
   subtitle: {
-    color: '#A7B6AD',
+    color: "#A7B6AD",
     fontSize: 14,
     marginTop: 8,
   },
   sectionTitle: {
-    color: '#F2D58A',
+    color: "#F2D58A",
     fontSize: 20,
-    fontWeight: 'bold',
-    textAlign: 'right',
+    fontWeight: "bold",
+    textAlign: "right",
     marginBottom: 13,
     marginTop: 10,
   },
   sectionDescription: {
-    color: '#A7B6AD',
-    textAlign: 'right',
+    color: "#A7B6AD",
+    textAlign: "right",
     fontSize: 13,
     marginBottom: 14,
   },
   locationCard: {
-    backgroundColor: '#102B25',
+    backgroundColor: "#102B25",
     borderWidth: 1,
-    borderColor: '#294B3D',
+    borderColor: "#294B3D",
     padding: 20,
     borderRadius: 20,
     marginBottom: 25,
-    alignItems: 'center',
+    alignItems: "center",
   },
   locationIcon: {
-    color: '#E8C36A',
+    color: "#E8C36A",
     fontSize: 28,
   },
   locationLabel: {
-    color: '#A7B6AD',
+    color: "#A7B6AD",
     fontSize: 13,
     marginTop: 8,
   },
   locationName: {
-    color: '#F2D58A',
+    color: "#F2D58A",
     fontSize: 20,
-    fontWeight: 'bold',
+    fontWeight: "bold",
     marginTop: 8,
   },
-  refreshButton: {
-    backgroundColor: '#294B3D',
-    padding: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 18,
-    width: '100%',
-  },
-  refreshButtonText: {
-    color: '#F2D58A',
-    fontWeight: 'bold',
+  locationHint: {
+    color: "#A7B6AD",
+    fontSize: 12,
+    marginTop: 10,
+    textAlign: "center",
   },
   prayerCard: {
-    backgroundColor: '#102B25',
+    backgroundColor: "#102B25",
     borderWidth: 1,
-    borderColor: '#294B3D',
+    borderColor: "#294B3D",
     padding: 18,
     borderRadius: 16,
     marginBottom: 11,
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row-reverse",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
   prayerInfo: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
+    flexDirection: "row-reverse",
+    alignItems: "center",
     gap: 12,
   },
   prayerIcon: {
     fontSize: 22,
   },
   prayerName: {
-    color: '#F1F1E8',
+    color: "#F1F1E8",
     fontSize: 17,
-    fontWeight: '600',
-  },
-  disabledButton: {
-    opacity: 0.6,
+    fontWeight: "600",
   },
   loader: {
     marginVertical: 35,
   },
   messageCard: {
-    backgroundColor: '#102B25',
+    backgroundColor: "#102B25",
     padding: 15,
     borderRadius: 12,
     marginTop: 17,
     borderWidth: 1,
-    borderColor: '#294B3D',
+    borderColor: "#294B3D",
+    alignItems: "center",
   },
   message: {
-    color: '#E8C36A',
+    color: "#E8C36A",
     fontSize: 14,
-    textAlign: 'center',
+    textAlign: "center",
+  },
+  messageLoader: {
+    marginBottom: 8,
   },
   footer: {
-    alignItems: 'center',
+    alignItems: "center",
     marginTop: 38,
   },
   footerName: {
-    color: '#D6B45F',
+    color: "#D6B45F",
     fontSize: 17,
-    fontWeight: 'bold',
+    fontWeight: "bold",
     letterSpacing: 3,
   },
   footerVersion: {
-    color: '#71877B',
+    color: "#71877B",
     fontSize: 11,
     marginTop: 7,
   },

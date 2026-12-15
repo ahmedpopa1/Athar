@@ -40,7 +40,7 @@ const COLORS = {
 export default function QuranScreen() {
   const [search, setSearch] = useState("");
   const [selectedSurah, setSelectedSurah] = useState<Surah | null>(null);
-  const [fontSize, setFontSize] = useState(27);
+  const [fontSize, setFontSize] = useState(20);
   const [scrollKey, setScrollKey] = useState(0);
 
   const [surahs, setSurahs] = useState<Surah[]>([]);

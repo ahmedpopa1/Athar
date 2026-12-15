@@ -1,16 +1,9 @@
-
 import { useCallback, useEffect, useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 
 import {
-  getCurrentLocation,
+  getAvailableLocation,
   getPrayerTimesForDate,
   type PrayerTimes,
 } from "../../services/prayerService";
@@ -33,12 +26,7 @@ function parsePrayerTime(time?: string) {
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
 
-  if (
-    hours < 0 ||
-    hours > 23 ||
-    minutes < 0 ||
-    minutes > 59
-  ) {
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
     return null;
   }
 
@@ -69,12 +57,7 @@ function getNextPrayer(times: PrayerTimes, now: Date) {
 
     const prayerDate = new Date(now);
 
-    prayerDate.setHours(
-      parsed.hours,
-      parsed.minutes,
-      0,
-      0
-    );
+    prayerDate.setHours(parsed.hours, parsed.minutes, 0, 0);
 
     if (prayerDate.getTime() > now.getTime()) {
       return {
@@ -109,32 +92,30 @@ function getDateKey(date: Date) {
 export default function HomeScreen() {
   const router = useRouter();
 
-  const [prayerTimes, setPrayerTimes] =
-    useState<PrayerTimes | null>(null);
+  const [prayerTimes, setPrayerTimes] = useState<PrayerTimes | null>(null);
 
-  const [locationName, setLocationName] =
-    useState("جاري تحديد موقعك...");
+  const [locationName, setLocationName] = useState("جاري تحميل الموقع...");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [now, setNow] = useState(new Date());
 
   const loadPrayerTimes = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
     try {
-      setLoading(true);
-      setError("");
-
-      const location = await getCurrentLocation();
-
-      setLocationName(`${location.city}، مصر`);
+      const location = await getAvailableLocation();
 
       const times = await getPrayerTimesForDate(
         new Date(),
         location.latitude,
-        location.longitude
+        location.longitude,
       );
 
+      setLocationName(`${location.city}، مصر`);
       setPrayerTimes(times);
+      setError("");
     } catch (err) {
       console.log("ATHAR prayer times error:", err);
 
@@ -148,7 +129,18 @@ export default function HomeScreen() {
 
   // تحميل المواقيت عند فتح الصفحة
   useEffect(() => {
-    loadPrayerTimes();
+    let active = true;
+
+    const timer = setTimeout(() => {
+      if (active) {
+        void loadPrayerTimes();
+      }
+    }, 0);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [loadPrayerTimes]);
 
   // تحديث الساعة والعداد كل ثانية
@@ -169,23 +161,19 @@ export default function HomeScreen() {
 
       if (currentDate !== previousDate) {
         previousDate = currentDate;
-        loadPrayerTimes();
+        void loadPrayerTimes();
       }
     }, 60000);
 
     return () => clearInterval(timer);
   }, [loadPrayerTimes]);
 
-  const nextPrayer = prayerTimes
-    ? getNextPrayer(prayerTimes, now)
-    : null;
+  const nextPrayer = prayerTimes ? getNextPrayer(prayerTimes, now) : null;
 
   const remaining = nextPrayer
     ? Math.max(
         0,
-        Math.floor(
-          (nextPrayer.date.getTime() - now.getTime()) / 1000
-        )
+        Math.floor((nextPrayer.date.getTime() - now.getTime()) / 1000),
       )
     : 0;
 
@@ -197,14 +185,11 @@ export default function HomeScreen() {
     .map((value) => String(value).padStart(2, "0"))
     .join(":");
 
-  const hijriDate = new Intl.DateTimeFormat(
-    "ar-SA-u-ca-islamic-umalqura",
-    {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }
-  ).format(now);
+  const hijriDate = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(now);
 
   return (
     <View style={styles.container}>
@@ -212,7 +197,6 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerTop}>
             <View>
@@ -230,33 +214,26 @@ export default function HomeScreen() {
 
           <View style={styles.locationRow}>
             <Text style={styles.locationIcon}>⌖</Text>
-            <Text style={styles.location}>
-              {locationName}
-            </Text>
+            <Text style={styles.location}>{locationName}</Text>
           </View>
         </View>
 
-        {/* Next Prayer */}
         <View style={styles.nextPrayer}>
           <Text style={styles.label}>الصلاة القادمة</Text>
 
           <Text style={styles.nextName}>
-            {loading ? "..." : nextPrayer?.name ?? "--"}
+            {loading ? "..." : (nextPrayer?.name ?? "--")}
           </Text>
 
           <Text style={styles.countdown}>
             {nextPrayer ? countdownText : "--:--:--"}
           </Text>
 
-          <Text style={styles.label}>
-            متبقي على الأذان
-          </Text>
+          <Text style={styles.label}>متبقي على الأذان</Text>
 
           {nextPrayer && (
             <View style={styles.nextTimeContainer}>
-              <Text style={styles.nextTime}>
-                موعد الصلاة
-              </Text>
+              <Text style={styles.nextTime}>موعد الصلاة</Text>
 
               <Text style={styles.nextTimeValue}>
                 {formatPrayerTime(nextPrayer.time)}
@@ -265,23 +242,19 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {/* Error */}
         {error ? (
           <View style={styles.errorContainer}>
             <Text style={styles.errorText}>{error}</Text>
 
             <Pressable
               style={styles.retryButton}
-              onPress={loadPrayerTimes}
+              onPress={() => void loadPrayerTimes()}
             >
-              <Text style={styles.retryButtonText}>
-                إعادة المحاولة
-              </Text>
+              <Text style={styles.retryButtonText}>إعادة المحاولة</Text>
             </Pressable>
           </View>
         ) : null}
 
-        {/* Hijri Calendar */}
         <Pressable
           style={styles.calendarCard}
           onPress={() => router.push("/calendar")}
@@ -291,22 +264,18 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.calendarInfo}>
-            <Text style={styles.calendarTitle}>
-              التقويم الهجري
-            </Text>
+            <Text style={styles.calendarTitle}>التقويم الهجري</Text>
 
-            <Text style={styles.calendarDate}>
-              {hijriDate}
-            </Text>
+            <Text style={styles.calendarDate}>{hijriDate}</Text>
 
-            <Text style={styles.calendarSubtitle}>
-              عرض التقويم والتواريخ
-            </Text>
+            <Text style={styles.calendarSubtitle}>عرض التقويم والتواريخ</Text>
           </View>
 
           <Text style={styles.calendarArrow}>‹</Text>
         </Pressable>
-
+        <Text style={styles.footer}>
+          Developed by Ahmed Mahmoud| صنع بواسطة أحمد محمود
+        </Text>
         <Text style={styles.footer}>أثَر | ATHAR</Text>
       </ScrollView>
     </View>
@@ -318,36 +287,30 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#071D18",
   },
-
   scrollContent: {
     padding: 20,
     paddingTop: 55,
     paddingBottom: 40,
   },
-
   header: {
     marginBottom: 35,
   },
-
   headerTop: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-
   appName: {
     color: "#E8C36A",
     fontSize: 34,
     fontWeight: "bold",
   },
-
   appEnglish: {
     color: "#A9B9AE",
     fontSize: 11,
     letterSpacing: 5,
     marginTop: 2,
   },
-
   settingsButton: {
     width: 48,
     height: 48,
@@ -358,29 +321,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-
   settingsIcon: {
     color: "#E8C36A",
     fontSize: 25,
   },
-
   locationRow: {
     flexDirection: "row",
     alignItems: "center",
     marginTop: 18,
     gap: 7,
   },
-
   location: {
     color: "#A9B9AE",
     fontSize: 14,
   },
-
   locationIcon: {
     color: "#E8C36A",
     fontSize: 19,
   },
-
   nextPrayer: {
     backgroundColor: "#102B25",
     padding: 30,
@@ -390,19 +348,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#B99445",
   },
-
   label: {
     color: "#A9B9AE",
     fontSize: 14,
   },
-
   nextName: {
     color: "#F8F4E9",
     fontSize: 36,
     fontWeight: "bold",
     marginVertical: 15,
   },
-
   countdown: {
     color: "#E8C36A",
     fontSize: 38,
@@ -410,25 +365,21 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     fontVariant: ["tabular-nums"],
   },
-
   nextTimeContainer: {
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
     marginTop: 18,
   },
-
   nextTime: {
     color: "#A9B9AE",
     fontSize: 13,
   },
-
   nextTimeValue: {
     color: "#E8C36A",
     fontSize: 14,
     fontWeight: "bold",
   },
-
   errorContainer: {
     backgroundColor: "#102B25",
     padding: 18,
@@ -436,13 +387,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 20,
   },
-
   errorText: {
     color: "#F1C6A8",
     textAlign: "center",
     marginBottom: 12,
   },
-
   retryButton: {
     backgroundColor: "#183D32",
     borderWidth: 1,
@@ -451,13 +400,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
   },
-
   retryButtonText: {
     color: "#E8C36A",
     fontSize: 14,
     fontWeight: "bold",
   },
-
   calendarCard: {
     backgroundColor: "#183D32",
     borderRadius: 18,
@@ -468,7 +415,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#B99445",
   },
-
   calendarIconContainer: {
     width: 48,
     height: 48,
@@ -477,42 +423,35 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-
   calendarIcon: {
     fontSize: 23,
   },
-
   calendarInfo: {
     flex: 1,
     marginLeft: 13,
   },
-
   calendarTitle: {
     color: "#F8F4E9",
     fontSize: 16,
     fontWeight: "bold",
   },
-
   calendarDate: {
     color: "#E8C36A",
     fontSize: 13,
     marginTop: 5,
   },
-
   calendarSubtitle: {
     color: "#A9B9AE",
     fontSize: 11,
     marginTop: 4,
   },
-
   calendarArrow: {
     color: "#E8C36A",
     fontSize: 27,
   },
-
   footer: {
-    color: "#71877B",
-    fontSize: 12,
+    color: "#c4a645",
+    fontSize: 15,
     textAlign: "center",
     letterSpacing: 3,
     marginTop: 35,

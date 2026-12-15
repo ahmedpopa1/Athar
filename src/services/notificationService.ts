@@ -1,12 +1,15 @@
 
 import * as Notifications from "expo-notifications";
+import { AndroidImportance } from "expo-notifications";
 import { Platform } from "react-native";
 
 import {
-  getCurrentLocation,
+  getSavedLocation,
+  refreshAndSaveLocation,
   getPrayerTimesForDate,
 } from "./prayerService";
 
+import type { CurrentLocation } from "./prayerService";
 import type { AdhanSettings } from "./adhanSettings";
 
 // ==============================
@@ -19,7 +22,7 @@ const OLD_NOTIFICATION_SOURCE = "nour-adhan";
 const NOTIFICATION_CHANNEL_ID = "athar-adhan-v6";
 const ADHAN_SOUND = "mishary_adhan.mp3";
 
-type PrayerLocation = Awaited<ReturnType<typeof getCurrentLocation>>;
+const SCHEDULE_DAYS = 7;
 
 const PRAYER_NAMES: Record<keyof AdhanSettings, string> = {
   Fajr: "الفجر",
@@ -30,7 +33,7 @@ const PRAYER_NAMES: Record<keyof AdhanSettings, string> = {
 };
 
 // ==============================
-// تجهيز قناة الإشعارات والصلاحيات
+// الصلاحيات والقناة
 // ==============================
 
 async function requestNotificationPermission(): Promise<void> {
@@ -44,7 +47,7 @@ async function requestNotificationPermission(): Promise<void> {
       {
         name: "تنبيهات أثَر - الأذان",
         description: "إشعارات مواقيت الصلاة مع صوت الأذان",
-        importance: Notifications.AndroidImportance.MAX,
+        importance: AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
         sound: ADHAN_SOUND,
       },
@@ -63,13 +66,11 @@ async function requestNotificationPermission(): Promise<void> {
 }
 
 // ==============================
-// صلاحية التنبيهات الدقيقة Android
+// صلاحية التنبيهات الدقيقة
 // ==============================
 
 async function checkExactAlarmPermission(): Promise<void> {
-  if (Platform.OS !== "android") {
-    return;
-  }
+  if (Platform.OS !== "android") return;
 
   const currentPermission =
     await Notifications.getExactAlarmPermissionsAsync();
@@ -91,7 +92,7 @@ async function checkExactAlarmPermission(): Promise<void> {
 }
 
 // ==============================
-// تنسيق التاريخ المحلي
+// تنسيق التاريخ
 // ==============================
 
 function getLocalDateString(date: Date): string {
@@ -113,9 +114,7 @@ function getPrayerDate(
   const cleanTime = prayerTime.trim().split(" ")[0];
   const match = cleanTime.match(/^(\d{1,2}):(\d{2})$/);
 
-  if (!match) {
-    return null;
-  }
+  if (!match) return null;
 
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
@@ -138,7 +137,7 @@ function getPrayerDate(
 }
 
 // ==============================
-// إلغاء إشعارات الصلاة القديمة
+// إلغاء الإشعارات القديمة
 // ==============================
 
 async function cancelPreviousPrayerNotifications(
@@ -191,7 +190,7 @@ export async function scheduleTestNotification(): Promise<string> {
   const id = await Notifications.scheduleNotificationAsync({
     content: {
       title: "أثَر | ATHAR",
-      body: "الإشعارات شغالة بنجاح 🤍",
+      body: "الإشعارات شغالة بنجاح",
       ...(Platform.OS === "android"
         ? { sound: ADHAN_SOUND }
         : {}),
@@ -214,23 +213,33 @@ export async function scheduleTestNotification(): Promise<string> {
 }
 
 // ==============================
-// جدولة إشعارات الصلاة لمدة 7 أيام
+// الجدولة الداخلية
 // ==============================
 
-export async function scheduleNextSevenDaysAdhanNotifications(
+async function scheduleNextSevenDaysAdhanNotificationsInternal(
   settings: AdhanSettings,
-  providedLocation?: PrayerLocation,
+  providedLocation?: CurrentLocation,
 ): Promise<number> {
   await requestNotificationPermission();
   await checkExactAlarmPermission();
 
-  // استخدام الموقع المرسل إن كان متاحًا
-  // وإلا يتم تحديد الموقع كالمعتاد
-  const location = providedLocation ?? await getCurrentLocation();
+  let location = providedLocation ?? await getSavedLocation();
+
+  if (!location) {
+    location = await refreshAndSaveLocation();
+  }
+
+  if (
+    !Number.isFinite(location.latitude) ||
+    !Number.isFinite(location.longitude)
+  ) {
+    throw new Error("ATHAR: Invalid location coordinates");
+  }
 
   console.log("ATHAR location:", location.city);
 
   const now = new Date();
+  const nowTime = now.getTime();
 
   const prayerKeys =
     Object.keys(PRAYER_NAMES) as (keyof AdhanSettings)[];
@@ -241,8 +250,8 @@ export async function scheduleNextSevenDaysAdhanNotifications(
     date: string;
   }[] = [];
 
-  // تجهيز مواعيد الأيام السبعة القادمة
-  for (let day = 0; day < 7; day++) {
+  // تجهيز الأيام السبعة القادمة
+  for (let day = 0; day < SCHEDULE_DAYS; day++) {
     const targetDate = new Date(now);
 
     targetDate.setDate(now.getDate() + day);
@@ -255,9 +264,7 @@ export async function scheduleNextSevenDaysAdhanNotifications(
     );
 
     for (const key of prayerKeys) {
-      if (!settings[key]) {
-        continue;
-      }
+      if (!settings[key]) continue;
 
       const prayerTime = times[key];
 
@@ -273,9 +280,7 @@ export async function scheduleNextSevenDaysAdhanNotifications(
         continue;
       }
 
-      if (prayerDate.getTime() <= Date.now()) {
-        continue;
-      }
+      if (prayerDate.getTime() <= nowTime) continue;
 
       notificationsToSchedule.push({
         key,
@@ -285,7 +290,7 @@ export async function scheduleNextSevenDaysAdhanNotifications(
     }
   }
 
-  // تسجيل الإشعارات الجديدة أولًا
+  // تسجيل الإشعارات الجديدة
   const newNotificationIds: string[] = [];
 
   try {
@@ -301,6 +306,7 @@ export async function scheduleNextSevenDaysAdhanNotifications(
             : {}),
           data: {
             source: NOTIFICATION_SOURCE,
+            kind: "athar-prayer",
             prayer: item.key,
             date: item.date,
             city: location.city,
@@ -318,7 +324,7 @@ export async function scheduleNextSevenDaysAdhanNotifications(
       newNotificationIds.push(id);
     }
 
-    // التأكد من تسجيل الإشعارات
+    // التأكد من تسجيل جميع الإشعارات
     const scheduled =
       await Notifications.getAllScheduledNotificationsAsync();
 
@@ -347,11 +353,35 @@ export async function scheduleNextSevenDaysAdhanNotifications(
 
     return newNotificationIds.length;
   } catch (error) {
-    // حذف الإشعارات الجديدة لو الجدولة فشلت
     await cancelNotificationsByIds(newNotificationIds);
 
     console.log("ATHAR scheduling failed:", error);
 
     throw error;
   }
+}
+
+// ==============================
+// منع تداخل عمليات الجدولة
+// ==============================
+
+let schedulingQueue: Promise<void> = Promise.resolve();
+
+export function scheduleNextSevenDaysAdhanNotifications(
+  settings: AdhanSettings,
+  providedLocation?: CurrentLocation,
+): Promise<number> {
+  const task = schedulingQueue.then(() =>
+    scheduleNextSevenDaysAdhanNotificationsInternal(
+      settings,
+      providedLocation,
+    ),
+  );
+
+  schedulingQueue = task.then(
+    () => undefined,
+    () => undefined,
+  );
+
+  return task;
 }

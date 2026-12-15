@@ -15,6 +15,7 @@
       }
     },
     "android": {
+      "package": "com.ahmedmahmoud12.athar",
       "permissions": [
         "android.permission.SCHEDULE_EXACT_ALARM",
         "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -22,12 +23,11 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#102B25",
+        "backgroundColor": "#071D18",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false,
-      "package": "com.ahmedmahmoud12.Nour"
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "server",
@@ -38,9 +38,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#102B25",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#071D18"
         }
       ],
       [
@@ -58,7 +56,8 @@
             "./src/assets/sounds/mishary_adhan.mp3"
           ]
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,

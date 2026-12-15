@@ -1,5 +1,5 @@
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -91,7 +91,6 @@ function moveHijriMonth(date: Date, amount: number) {
     const currentMonthKey = getMonthKey(cursor);
     let safety = 0;
 
-    // الانتقال إلى الشهر السابق أو التالي.
     do {
       cursor = shiftDate(cursor, direction);
       safety++;
@@ -100,9 +99,6 @@ function moveHijriMonth(date: Date, amount: number) {
       safety < 35
     );
 
-    // مهم: نكمل في نفس اتجاه التنقل.
-    // للأمام: يوم 15 من الشهر التالي.
-    // للخلف: يوم 15 من الشهر السابق.
     safety = 0;
 
     while (
@@ -138,7 +134,7 @@ function getMonthStart(date: Date) {
 }
 
 export default function CalendarScreen() {
-  const [today] = useState(() => new Date());
+  const [today, setToday] = useState(() => new Date());
 
   const [displayedMonth, setDisplayedMonth] = useState(
     () => new Date()
@@ -148,6 +144,17 @@ export default function CalendarScreen() {
     () => new Date()
   );
 
+  // تحديث تاريخ اليوم تلقائيًا.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const currentDate = new Date();
+
+      setToday(currentDate);
+    }, 60000);
+
+    return () => clearInterval(timer);
+  }, []);
+
   const monthKey = getMonthKey(displayedMonth);
 
   const calendarDays = useMemo(() => {
@@ -156,12 +163,10 @@ export default function CalendarScreen() {
     const firstDay = getMonthStart(displayedMonth);
     const firstWeekday = firstDay.getDay();
 
-    // الخانات الفارغة قبل أول يوم.
     for (let i = 0; i < firstWeekday; i++) {
       days.push(null);
     }
 
-    // إضافة جميع أيام الشهر.
     let current = new Date(firstDay);
     let safety = 0;
 
@@ -184,14 +189,13 @@ export default function CalendarScreen() {
     );
 
     setDisplayedMonth(nextMonth);
-
-    // تحديد أول يوم في الشهر الجديد تلقائيًا.
     setSelectedDate(getMonthStart(nextMonth));
   }
 
   function goToToday() {
     const currentDate = new Date();
 
+    setToday(currentDate);
     setDisplayedMonth(currentDate);
     setSelectedDate(currentDate);
   }
@@ -262,6 +266,7 @@ export default function CalendarScreen() {
               <Text style={styles.monthTitle}>
                 {monthFormatter.format(displayedMonth)}
               </Text>
+
               {isCurrentMonth && (
                 <Text style={styles.currentMonthLabel}>
                   الشهر الحالي
@@ -406,6 +411,10 @@ export default function CalendarScreen() {
         <View style={styles.footer}>
           <Text style={styles.footerText}>
             أثَر | ATHAR
+          </Text>
+
+          <Text style={styles.developer}>
+            Developed by Ahmed Mahmoud
           </Text>
         </View>
       </ScrollView>
@@ -733,5 +742,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: 'bold',
     letterSpacing: 3,
+  },
+
+  developer: {
+    color: '#71877B',
+    fontSize: 11,
+    marginTop: 9,
+    letterSpacing: 1,
   },
 });
